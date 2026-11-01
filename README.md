@@ -1,304 +1,247 @@
-\# ROVEX
+# ROVEX
+### Where Ambition Builds.
 
+**ROVEX** is a student-first collaboration platform designed to connect students, developers, professionals, and project builders. It helps people discover opportunities, build teams, collaborate on projects, participate in events, and gain practical experience.
 
+Our goal is to turn individual ambition into meaningful collaboration and real-world outcomes.
 
-\### Where Ambition Builds.
+---
 
+## About Rovex
 
+Finding the right people to work with, discovering opportunities, and gaining practical experience can be challenging for students and aspiring developers.
 
-\*\*Rovex\*\* is a student-first collaboration and opportunity platform designed to bring ambitious people together to build meaningful projects, discover opportunities, develop practical skills, and turn ideas into real-world impact.
+ROVEX aims to bring these opportunities together in one platform.
 
+Whether someone is looking for teammates for a hackathon, searching for contributors to a project, learning new technologies through collaboration, or exploring professional opportunities, Rovex provides a space to connect and build.
 
+## Vision
 
-Our goal is to create an ecosystem where students can find teammates, participate in hackathons, contribute to projects, gain experience, and connect with professionals and opportunities.
+To create a collaborative ecosystem where students and professionals can connect through ideas, skills, projects, and opportunities.
 
+## Core Objectives
 
+1. Connect students with people who share similar interests and goals.
+2. Help users discover and participate in projects and hackathons.
+3. Enable individuals to create projects and build collaborative teams.
+4. Provide opportunities to learn through practical contribution.
+5. Help users develop experience and strengthen their portfolios.
+6. Connect students with professionals and industry opportunities.
 
-\---
+---
 
+## Key Features
 
+**User Profiles**
 
-\## Vision
+Create profiles showcasing skills, interests, and experience.
 
+**Project Discovery**
 
+Explore projects based on technologies, skills, and interests.
 
-To make collaboration and practical experience more accessible by connecting people, skills, projects, and opportunities in one place.
+**Project Creation**
 
+Create projects and define required roles and skills.
 
+**Team Collaboration**
 
-\## Core Objectives
+Discover teammates and collaborate on projects.
 
+**Project Applications**
 
+Apply for available roles and contribute to projects.
 
-\- Help students discover and join projects and hackathons.
+**Events and Hackathons**
 
-\- Make it easier to find teammates with complementary skills.
+Discover events, hackathons, and participation opportunities.
 
-\- Give students opportunities to gain practical experience.
+**My Workspace**
 
-\- Connect project creators with skilled contributors.
+Manage created projects, applications, and ongoing activities.
 
-\- Help users build meaningful portfolios through real contributions.
+**Professional Opportunities**
 
-\- Create pathways towards professional and career opportunities.
+Connect with experienced developers and professionals.
 
+---
 
+## Technology Stack
 
-\## Technology Stack
+### Web Application — Current Development
 
-
-
-| Layer | Technology |
-
+| Technology | Purpose |
 |---|---|
+| React.js | Frontend development |
+| JavaScript | Frontend programming |
+| Python | Backend programming |
+| Django | Backend framework |
+| Django REST Framework | REST API development |
+| Supabase PostgreSQL | Database |
 
-| Mobile Application | Flutter |
+### Mobile Application — Planned
 
-| Programming Language | Dart |
+| Technology | Purpose |
+|---|---|
+| Flutter | Cross-platform mobile frontend |
+| Dart | Mobile application programming |
+| Django REST Framework | Shared backend APIs |
+| Supabase PostgreSQL | Shared database |
 
-| Backend | Python, Django |
+**Architecture:** The React web application and future Flutter mobile application will communicate with the same Django REST API and use the same PostgreSQL database.
 
-| API Development | Django REST Framework |
+---
 
-| Database | Supabase PostgreSQL |
-
-| Version Control | Git and GitHub |
-
-
-
-\## Project Structure
-
-
+## Project Architecture
 
 ```text
-
-Rovex/
-
-│
-
-├── backend\_main/
-
-│   ├── api/
-
-│   ├── config/
-
-│   └── manage.py
-
-│
-
-├── .env.example
-
-├── .gitignore
-
-├── requirements.txt
-
-└── README.md
-
+                    ROVEX PLATFORM
+                          |
+              +-----------+-----------+
+              |                       |
+         React.js Web            Flutter Mobile
+          Application              (Planned)
+              |                       |
+              +-----------+-----------+
+                          |
+                    REST APIs
+                          |
+                Django REST Framework
+                          |
+                    Django Backend
+                          |
+                  Supabase PostgreSQL
 ```
 
+---
 
+## Project Structure
 
-\*The structure will expand as the Flutter application and additional backend modules are developed.\*
+```text
+ROVEX/
+│
+├── backend_main/
+│   ├── api/
+│   ├── config/
+│   └── manage.py
+│
+├── frontend/              # Planned React application
+│
+├── mobile/                # Planned Flutter application
+│
+├── .env.example
+├── .gitignore
+├── requirements.txt
+└── README.md
+```
 
+The repository structure will evolve as the web and mobile applications are developed.
 
+---
 
-\## Getting Started
+## Getting Started
 
+### Prerequisites
 
+Python, Node.js and npm, Git, Supabase account, and a code editor.
 
-\### Prerequisites
-
-
-
-\- Python
-
-\- Flutter SDK
-
-\- Dart SDK
-
-\- Git
-
-\- Android Studio
-
-\- Supabase project and PostgreSQL credentials
-
-
-
-\### Backend Setup
-
-
-
-1\. Clone the repository:
-
-
+### 1. Clone the Repository
 
 ```bash
-
-git clone <YOUR\_GITHUB\_REPOSITORY\_URL>
-
-cd Rovex
-
+git clone https://github.com/naveedmohd0312/ROVEX.git
+cd ROVEX
 ```
 
-
-
-2\. Create and activate a virtual environment:
-
-
+### 2. Create and Activate a Python Virtual Environment
 
 ```powershell
-
 python -m venv .venv
-
-.\\.venv\\Scripts\\Activate.ps1
-
+.venv\Scripts\Activate.ps1
 ```
 
-
-
-3\. Install dependencies:
-
-
+### 3. Install Backend Dependencies
 
 ```bash
-
 pip install -r requirements.txt
-
 ```
 
+### 4. Configure Environment Variables
 
+Create a `.env` file in the project root using `.env.example` as a reference.
 
-4\. Create a `.env` file in the project root using `.env.example` as a reference.
+Add the required Django and Supabase database configuration locally.
 
+**Never commit your `.env` file or expose secret keys and database credentials.**
 
-
-5\. Configure the required Django and Supabase environment variables.
-
-
-
-6\. Run database migrations:
-
-
+### 5. Run Database Migrations
 
 ```bash
-
-python backend\_main/manage.py migrate
-
+cd backend_main
+python manage.py migrate
 ```
 
-
-
-7\. Start the Django development server:
-
-
+### 6. Start the Django Development Server
 
 ```bash
-
-python backend\_main/manage.py runserver
-
+python manage.py runserver
 ```
 
+The backend development server will be available at:
 
+```text
+http://127.0.0.1:8000/
+```
 
-\## Development Progress
+---
 
+## Development Roadmap
 
+### Phase 1 — Foundation
 
-\### Backend Foundation
+Git repository initialization, Django backend setup, Django REST Framework configuration, Supabase PostgreSQL connection, and custom user model have been completed.
 
+The next step is establishing the core API architecture.
 
+### Phase 2 — Web Application
 
-\- \[x] Django project setup
+React.js frontend setup, responsive user interface, authentication, user profiles, project creation and discovery, team management, project applications, events, hackathons, and My Workspace.
 
-\- \[x] Django REST Framework integration
+### Phase 3 — Integration and Release
 
-\- \[x] Custom user model foundation
+React frontend integration with Django APIs, application testing, documentation, and web application deployment.
 
-\- \[x] Student and professional account types
+### Phase 4 — Mobile Expansion
 
-\- \[x] Environment variable configuration
+Flutter mobile application development, integration with existing Django APIs, and expansion of collaboration and networking features.
 
-\- \[x] Supabase PostgreSQL connection
+---
 
-\- \[x] Initial database migration
+## Security
 
-\- \[x] API health-check endpoint
+Environment variables are used for sensitive configuration.
 
-\- \[x] Git repository initialization
+Secret keys and database credentials must remain private.
 
+Authentication and API permissions will be implemented as part of backend development.
 
+User data will be handled through the application's backend.
 
-\### Core Platform Features — Planned
+---
 
+## Project Status
 
+**Currently in development.**
 
-\- \[ ] User registration and authentication
+ROVEX is being developed initially as a full-stack web application. A Flutter-based mobile application is planned to extend the same platform using the existing backend architecture.
 
-\- \[ ] Student and professional profiles
+---
 
-\- \[ ] Project creation and discovery
+## Author
 
-\- \[ ] Team creation and collaboration
+**Naveed Mohd**
 
-\- \[ ] Hackathon and event discovery
+GitHub: [@naveedmohd0312](https://github.com/naveedmohd0312)
 
-\- \[ ] Project applications and role management
+---
 
-\- \[ ] Notifications
-
-\- \[ ] User portfolios and contribution tracking
-
-
-
-\### Future Enhancements — Planned
-
-
-
-\- \[ ] Learning and mentorship opportunities
-
-\- \[ ] Intelligent project and team recommendations
-
-\- \[ ] College-managed events and hackathons
-
-\- \[ ] Professional networking and career opportunities
-
-
-
-\## Security
-
-
-
-\- Environment secrets are stored locally and excluded from version control.
-
-\- `.env.example` provides placeholder configuration values.
-
-\- Database credentials and Django secret keys must never be committed to GitHub.
-
-
-
-\## Project Status
-
-
-
-\*\*Currently in development.\*\*
-
-
-
-Rovex is being built incrementally, starting with its backend foundation and expanding towards a complete mobile collaboration platform.
-
-
-
-\---
-
-
-
-\### ROVEX
-
-
-
-\*\*Where Ambition Builds.\*\*
-
-
-
-\*Connect. Collaborate. Create.\*
-
+*ROVEX — Where Ambition Builds.*
