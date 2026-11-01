@@ -1,5 +1,6 @@
 # ROVEX
 ### Where Ambition Builds.
+*Connect. Collaborate. Create.*
 
 **ROVEX** is a student-first collaboration platform designed to connect students, developers, professionals, and project builders. It helps people discover opportunities, build teams, collaborate on projects, participate in events, and gain practical experience.
 
@@ -245,3 +246,5 @@ GitHub: [@naveedmohd0312](https://github.com/naveedmohd0312)
 ---
 
 *ROVEX — Where Ambition Builds.*
+
+**Connect. Collaborate. Create.**
