@@ -28,6 +28,7 @@ To create a collaborative ecosystem where students and professionals can connect
 4. Provide opportunities to learn through practical contribution.
 5. Help users develop experience and strengthen their portfolios.
 6. Connect students with professionals and industry opportunities.
+7. Separate Student and Professional profiles with details such as education, college, job title, company, and professional experience.
 
 ---
 
