@@ -1,7 +1,17 @@
+
 from django.urls import path
 from . import views
 
-
 urlpatterns = [
     path("health/", views.health_check, name="health_check"),
+
+    path("auth/register/", views.register, name="register"),
+    path("auth/login/", views.login, name="login"),
+    path(
+        "auth/check-username/",
+        views.check_username,
+        name="check_username",
+    ),
+
+    path("profile/me/", views.MyProfileView.as_view(), name="my_profile"),
 ]
