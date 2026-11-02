@@ -1,15 +1,19 @@
-
 from django.contrib.auth import get_user_model
-from rest_framework import status
+
+from django.db.models import Q
+
+from rest_framework import generics, status
 from rest_framework.authtoken.models import Token
-from rest_framework.decorators import (
-    api_view,
-    permission_classes,
-)
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .models import Project
+from .project_serializers import (
+    ProjectSerializer,
+    PublicProjectSerializer,
+)
 from .serializers import (
     RegistrationSerializer,
     LoginSerializer,
@@ -157,3 +161,77 @@ class MyProfileView(APIView):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST,
         )
+class ProjectCreateView(generics.CreateAPIView):
+    serializer_class = ProjectSerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)
+
+
+class ProjectListView(generics.ListAPIView):
+    permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        projects = Project.objects.select_related(
+            "owner"
+        ).order_by("-created_at")
+
+        # Search by project name or description
+        search = self.request.query_params.get("search")
+
+        if search:
+            projects = projects.filter(
+                Q(project_name__icontains=search)
+                | Q(short_description__icontains=search)
+                | Q(project_bio__icontains=search)
+            )
+
+        # Filter by technology
+        tech = self.request.query_params.get("tech")
+
+        if tech:
+            projects = projects.filter(
+                tech_stack__contains=[tech.strip()]
+            )
+
+        # Filter beginner-friendly projects
+        beginner = self.request.query_params.get(
+            "beginner_friendly"
+        )
+
+        if beginner is not None:
+            if beginner.lower() in ["true", "false"]:
+                projects = projects.filter(
+                    beginner_friendly=beginner.lower() == "true"
+                )
+
+        # Filter by project status
+        status_filter = self.request.query_params.get("status")
+
+        if status_filter:
+            projects = projects.filter(status=status_filter)
+
+        # Public users receive only five matching projects
+        if not self.request.user.is_authenticated:
+            projects = projects[:5]
+
+        return projects
+
+    def get_serializer_class(self):
+        if self.request.user.is_authenticated:
+            return ProjectSerializer
+
+        return PublicProjectSerializer
+
+class ProjectDetailView(generics.RetrieveAPIView):
+    queryset = Project.objects.select_related("owner")
+    serializer_class = ProjectSerializer
+    permission_classes = [AllowAny]
+
+class ProjectUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ProjectSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Project.objects.filter(owner=self.request.user)

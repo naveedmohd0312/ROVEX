@@ -58,7 +58,61 @@ class ProfessionalProfile(models.Model):
     professional_bio = models.TextField(blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    updated_at = models.DateTimeField(auto_now=True)    
 
     def __str__(self):
         return f"{self.user.username} - Professional Profile"
+
+
+
+from django.core.validators import MinValueValidator
+from django.conf import settings
+from django.db import models
+
+
+class Project(models.Model):
+
+    STATUS_CHOICES = [
+        ("recruiting", "Recruiting"),
+        ("in_progress", "In Progress"),
+        ("completed", "Completed"),
+        ("paused", "Paused"),
+    ]
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="created_projects",
+    )
+
+    project_name = models.CharField(max_length=200)
+
+    short_description = models.CharField(max_length=300)
+
+    project_bio = models.TextField()
+
+    problem_statement = models.TextField(blank=True)
+
+    tech_stack = models.JSONField(default=list, blank=True)
+
+    members_needed = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+    )
+
+    beginner_friendly = models.BooleanField(default=False)
+
+    learning_opportunities = models.TextField(blank=True)
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="recruiting",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.project_name
