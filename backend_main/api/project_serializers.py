@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from .models import Project
+from .models import Project, ProjectApplication
 
 
 class ProjectSerializer(serializers.ModelSerializer):
@@ -68,3 +69,64 @@ class PublicProjectSerializer(serializers.ModelSerializer):
             "status",
             "created_at",
         ]
+class ProjectApplicationSerializer(serializers.ModelSerializer):
+    applicant = serializers.ReadOnlyField(source="applicant.username")
+    project_name = serializers.ReadOnlyField(source="project.project_name")
+
+    class Meta:
+        model = ProjectApplication
+        fields = [
+            "id",
+            "project",
+            "project_name",
+            "applicant",
+            "role",
+            "message",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "applicant",
+            "project_name",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate(self, attrs):
+        request = self.context["request"]
+        project = attrs["project"]
+
+        if project.owner_id == request.user.id:
+            raise serializers.ValidationError(
+                "You cannot apply to your own project."
+            )
+
+        if project.status != "recruiting":
+            raise serializers.ValidationError(
+                "Applications are only open for recruiting projects."
+            )
+
+        if ProjectApplication.objects.filter(
+            project=project,
+            applicant=request.user,
+        ).exists():
+            raise serializers.ValidationError(
+                "You have already applied to this project."
+            )
+
+        return attrs
+
+class ProjectApplicationStatusSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProjectApplication
+        fields = ["status"]
+
+    def validate_status(self, value):
+        if value not in ["accepted", "rejected"]:
+            raise serializers.ValidationError(
+                "Status must be accepted or rejected."
+            )
+        return value

@@ -1,5 +1,11 @@
 from django.contrib.auth import get_user_model
 
+from .models import ProjectApplication
+from .project_serializers import (
+    ProjectApplicationSerializer,
+    ProjectApplicationStatusSerializer,
+)
+
 from django.db.models import Q
 
 from rest_framework import generics, status
@@ -235,3 +241,42 @@ class ProjectUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return Project.objects.filter(owner=self.request.user)
+
+class ProjectApplicationCreateView(generics.CreateAPIView):
+    serializer_class = ProjectApplicationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_create(self, serializer):
+        serializer.save(applicant=self.request.user)
+
+class ProjectOwnerApplicationsView(generics.ListAPIView):
+    serializer_class = ProjectApplicationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ProjectApplication.objects.filter(
+            project__owner=self.request.user,
+            project_id=self.kwargs["pk"],
+        ).select_related(
+            "project", "applicant"
+        ).order_by("-created_at")
+
+class ProjectApplicationStatusView(generics.UpdateAPIView):
+    serializer_class = ProjectApplicationStatusSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ProjectApplication.objects.filter(
+            project__owner=self.request.user
+        )
+
+class MyProjectApplicationsView(generics.ListAPIView):
+    serializer_class = ProjectApplicationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ProjectApplication.objects.filter(
+            applicant=self.request.user
+        ).select_related(
+            "project"
+        ).order_by("-created_at")

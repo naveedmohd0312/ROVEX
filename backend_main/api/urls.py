@@ -1,10 +1,15 @@
 from django.urls import path
 from . import views
+
 from .views import (
     ProjectCreateView,
     ProjectListView,
     ProjectDetailView,
     ProjectUpdateDeleteView,
+    ProjectApplicationCreateView,
+    ProjectOwnerApplicationsView,
+    ProjectApplicationStatusView,
+    MyProjectApplicationsView,
 )
 
 
@@ -39,8 +44,28 @@ urlpatterns = [
         name="project-detail",
     ),
     path(
-    "projects/<int:pk>/manage/",
-    ProjectUpdateDeleteView.as_view(),
-    name="project-manage",
+        "projects/<int:pk>/manage/",
+        ProjectUpdateDeleteView.as_view(),
+        name="project-manage",
+),
+    path(
+        "projects/apply/",
+        ProjectApplicationCreateView.as_view(),
+        name="project-apply",
+),
+    path(
+        "projects/<int:pk>/applications/",
+        ProjectOwnerApplicationsView.as_view(),
+        name="project-applications",
+),
+    path(
+        "applications/<int:pk>/status/",
+        ProjectApplicationStatusView.as_view(),
+        name="application-status",
+),
+    path(
+        "applications/my/",
+        MyProjectApplicationsView.as_view(),
+        name="my-applications",
 ),
 ]
