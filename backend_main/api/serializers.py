@@ -4,7 +4,12 @@ from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from rest_framework import serializers
 
-from .models import StudentProfile, ProfessionalProfile
+from .models import (
+    StudentProfile,
+    ProfessionalProfile,
+    Team,
+    TeamMembership,
+)
 
 User = get_user_model()
 
@@ -99,3 +104,61 @@ class ProfessionalProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProfessionalProfile
         exclude = ("id", "user", "created_at", "updated_at")
+
+class TeamMembershipSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(
+        source="user.username",
+        read_only=True,
+    )
+    account_type = serializers.CharField(
+        source="user.account_type",
+        read_only=True,
+    )
+
+    class Meta:
+        model = TeamMembership
+        fields = [
+            "id",
+            "user",
+            "username",
+            "account_type",
+            "role",
+            "joined_at",
+        ]
+        read_only_fields = [
+            "id",
+            "user",
+            "username",
+            "account_type",
+            "joined_at",
+        ]
+
+
+class TeamSerializer(serializers.ModelSerializer):
+    project_name = serializers.CharField(
+        source="project.project_name",
+        read_only=True,
+    )
+    members = TeamMembershipSerializer(
+        many=True,
+        read_only=True,
+    )
+
+    class Meta:
+        model = Team
+        fields = [
+            "id",
+            "project",
+            "project_name",
+            "members",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "project",
+            "project_name",
+            "members",
+            "created_at",
+            "updated_at",
+        ]

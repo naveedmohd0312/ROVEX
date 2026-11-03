@@ -160,3 +160,47 @@ class ProjectApplication(models.Model):
 
     def __str__(self):
         return f"{self.applicant.username} - {self.project.project_name}"
+
+
+class Team(models.Model):
+    project = models.OneToOneField(
+        Project,
+        on_delete=models.CASCADE,
+        related_name="team",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Team - {self.project.project_name}"
+
+
+class TeamMembership(models.Model):
+    team = models.ForeignKey(
+        Team,
+        on_delete=models.CASCADE,
+        related_name="members",
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="team_memberships",
+    )
+
+    role = models.CharField(max_length=100, blank=True)
+
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["team", "user"],
+                name="unique_team_membership",
+            )
+        ]
+        ordering = ["joined_at"]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.team.project.project_name}"

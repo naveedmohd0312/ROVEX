@@ -14,8 +14,10 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from django.db import transaction
 
-from .models import Project
+
+from .models import Project, Team, TeamMembership
 from .project_serializers import (
     ProjectSerializer,
     PublicProjectSerializer,
@@ -25,6 +27,8 @@ from .serializers import (
     LoginSerializer,
     StudentProfileSerializer,
     ProfessionalProfileSerializer,
+    TeamSerializer,
+    TeamMembershipSerializer,
 )
 
 User = get_user_model()
@@ -280,3 +284,192 @@ class MyProjectApplicationsView(generics.ListAPIView):
         ).select_related(
             "project"
         ).order_by("-created_at")
+
+#team.
+
+class TeamCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, project_id):
+        try:
+            project = Project.objects.select_for_update().get(
+                id=project_id,
+                owner=request.user,
+            )
+        except Project.DoesNotExist:
+            return Response(
+                {"error": "Project not found or you are not the owner."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if hasattr(project, "team"):
+            return Response(
+                {"error": "A team already exists for this project."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        team = Team.objects.create(project=project)
+
+        TeamMembership.objects.create(
+            team=team,
+            user=request.user,
+            role="Project Owner",
+        )
+
+        return Response(
+            {
+                "message": "Team created successfully.",
+                "team": TeamSerializer(team).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MyTeamsView(generics.ListAPIView):
+    serializer_class = TeamSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Team.objects.filter(
+            Q(project__owner=self.request.user)
+            | Q(members__user=self.request.user)
+        ).select_related(
+            "project"
+        ).prefetch_related(
+            "members__user"
+        ).distinct().order_by("-created_at")
+
+
+class TeamDetailView(generics.RetrieveAPIView):
+    serializer_class = TeamSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Team.objects.filter(
+            Q(project__owner=self.request.user)
+            | Q(members__user=self.request.user)
+        ).select_related(
+            "project"
+        ).prefetch_related(
+            "members__user"
+        )
+
+
+class TeamJoinView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, team_id):
+        try:
+            team = Team.objects.select_for_update().select_related(
+                "project"
+            ).get(id=team_id)
+        except Team.DoesNotExist:
+            return Response(
+                {"error": "Team not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        project = team.project
+
+        if project.status != "recruiting":
+            return Response(
+            {"error": "This project is not currently accepting members."},
+            status=status.HTTP_400_BAD_REQUEST,
+    )
+
+        if project.owner_id == request.user.id:
+            return Response(
+                {"error": "You are already the project owner."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        accepted_application = ProjectApplication.objects.filter(
+            project=project,
+            applicant=request.user,
+            status="accepted",
+        ).exists()
+
+        if not accepted_application:
+            return Response(
+                {"error": "Your application must be accepted before joining."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if TeamMembership.objects.filter(
+            team=team,
+            user=request.user,
+        ).exists():
+            return Response(
+                {"error": "You are already a member of this team."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        current_members = TeamMembership.objects.filter(
+            team=team
+        ).exclude(
+            user_id=project.owner_id
+        ).count()
+
+        if current_members >= project.members_needed:
+            return Response(
+                {"error": "This team is already full."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        application = ProjectApplication.objects.get(
+            project=project,
+            applicant=request.user,
+            status="accepted",
+        )
+
+        membership = TeamMembership.objects.create(
+            team=team,
+            user=request.user,
+            role=application.role,
+        )
+
+        return Response(
+            {
+                "message": "You joined the team successfully.",
+                "membership": TeamMembershipSerializer(membership).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class TeamLeaveView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, team_id):
+        try:
+            team = Team.objects.get(id=team_id)
+        except Team.DoesNotExist:
+            return Response(
+                {"error": "Team not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if team.project.owner_id == request.user.id:
+            return Response(
+                {"error": "The project owner cannot leave their own team."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        membership = TeamMembership.objects.filter(
+            team=team,
+            user=request.user,
+        ).first()
+
+        if not membership:
+            return Response(
+                {"error": "You are not a member of this team."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        membership.delete()
+
+        return Response({
+            "message": "You left the team successfully."
+        })

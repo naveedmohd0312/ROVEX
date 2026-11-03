@@ -1,10 +1,44 @@
 from rest_framework import serializers
 from .models import Project
 from .models import Project, ProjectApplication
+from .models import Project, ProjectApplication, TeamMembership
 
 
-class ProjectSerializer(serializers.ModelSerializer):
+
+class TeamAvailabilityMixin:
+    def get_current_members(self, obj):
+        if hasattr(obj, "team"):
+            return obj.team.members.count()
+        return 1
+
+    def get_team_capacity(self, obj):
+        return obj.members_needed + 1
+
+    def get_available_positions(self, obj):
+        return max(
+            0,
+            self.get_team_capacity(obj) - self.get_current_members(obj),
+        )
+
+    def get_team_status(self, obj):
+        if obj.status != "recruiting":
+            return obj.get_status_display()
+
+        if self.get_available_positions(obj) == 0:
+            return "team_full"
+
+        return "recruiting"
+
+
+#main
+
+class ProjectSerializer(TeamAvailabilityMixin, serializers.ModelSerializer):
     owner = serializers.ReadOnlyField(source="owner.username")
+
+    current_members = serializers.SerializerMethodField()
+    team_capacity = serializers.SerializerMethodField()
+    available_positions = serializers.SerializerMethodField()
+    team_status = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
@@ -22,6 +56,10 @@ class ProjectSerializer(serializers.ModelSerializer):
             "status",
             "created_at",
             "updated_at",
+            "current_members",
+            "team_capacity",
+            "available_positions",
+            "team_status",
         ]
         read_only_fields = [
             "id",
@@ -54,8 +92,13 @@ class ProjectSerializer(serializers.ModelSerializer):
         return value
 
 
-class PublicProjectSerializer(serializers.ModelSerializer):
+class PublicProjectSerializer(TeamAvailabilityMixin, serializers.ModelSerializer):
     owner = serializers.ReadOnlyField(source="owner.username")
+
+    current_members = serializers.SerializerMethodField()
+    team_capacity = serializers.SerializerMethodField()
+    available_positions = serializers.SerializerMethodField()
+    team_status = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
@@ -68,6 +111,10 @@ class PublicProjectSerializer(serializers.ModelSerializer):
             "beginner_friendly",
             "status",
             "created_at",
+            "current_members",
+            "team_capacity",
+            "available_positions",
+            "team_status",
         ]
 class ProjectApplicationSerializer(serializers.ModelSerializer):
     applicant = serializers.ReadOnlyField(source="applicant.username")

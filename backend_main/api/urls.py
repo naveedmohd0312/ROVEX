@@ -1,3 +1,4 @@
+
 from django.urls import path
 from . import views
 
@@ -10,6 +11,11 @@ from .views import (
     ProjectOwnerApplicationsView,
     ProjectApplicationStatusView,
     MyProjectApplicationsView,
+    TeamCreateView,
+    MyTeamsView,
+    TeamDetailView,
+    TeamJoinView,
+    TeamLeaveView,
 )
 
 
@@ -26,18 +32,17 @@ urlpatterns = [
 
     path("profile/me/", views.MyProfileView.as_view(), name="my_profile"),
 
+    # Projects
     path(
         "projects/create/",
         ProjectCreateView.as_view(),
         name="project_create",
     ),
-
     path(
         "projects/",
         ProjectListView.as_view(),
         name="project_list",
     ),
-
     path(
         "projects/<int:pk>/",
         ProjectDetailView.as_view(),
@@ -47,25 +52,52 @@ urlpatterns = [
         "projects/<int:pk>/manage/",
         ProjectUpdateDeleteView.as_view(),
         name="project-manage",
-),
+    ),
     path(
         "projects/apply/",
         ProjectApplicationCreateView.as_view(),
         name="project-apply",
-),
+    ),
     path(
         "projects/<int:pk>/applications/",
         ProjectOwnerApplicationsView.as_view(),
         name="project-applications",
-),
+    ),
     path(
         "applications/<int:pk>/status/",
         ProjectApplicationStatusView.as_view(),
         name="application-status",
-),
+    ),
     path(
         "applications/my/",
         MyProjectApplicationsView.as_view(),
         name="my-applications",
-),
+    ),
+
+    # Team Management
+    path(
+        "projects/<int:project_id>/team/create/",
+        TeamCreateView.as_view(),
+        name="team-create",
+    ),
+    path(
+        "teams/my/",
+        MyTeamsView.as_view(),
+        name="my-teams",
+    ),
+    path(
+        "teams/<int:pk>/",
+        TeamDetailView.as_view(),
+        name="team-detail",
+    ),
+    path(
+        "teams/<int:team_id>/join/",
+        TeamJoinView.as_view(),
+        name="team-join",
+    ),
+    path(
+        "teams/<int:team_id>/leave/",
+        TeamLeaveView.as_view(),
+        name="team-leave",
+    ),
 ]
