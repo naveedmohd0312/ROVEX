@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 
-from .models import ProjectApplication
+from .models import ProjectApplication, Skill
 from .project_serializers import (
     ProjectApplicationSerializer,
     ProjectApplicationStatusSerializer,
@@ -11,7 +11,7 @@ from django.db.models import Q
 from rest_framework import generics, status
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.db import transaction
@@ -29,6 +29,7 @@ from .serializers import (
     ProfessionalProfileSerializer,
     TeamSerializer,
     TeamMembershipSerializer,
+    SkillSerializer,
 )
 
 User = get_user_model()
@@ -473,3 +474,12 @@ class TeamLeaveView(APIView):
         return Response({
             "message": "You left the team successfully."
         })
+
+class SkillListCreateView(generics.ListCreateAPIView):
+        queryset = Skill.objects.all().order_by("name")
+        serializer_class = SkillSerializer
+
+        def get_permissions(self):
+            if self.request.method == "POST":
+                return [IsAuthenticated(), IsAdminUser()]
+            return [AllowAny()]

@@ -5,11 +5,13 @@ from django.db import transaction
 from rest_framework import serializers
 
 from .models import (
+
     StudentProfile,
     ProfessionalProfile,
     Team,
     TeamMembership,
-)
+    Skill,
+)               
 
 User = get_user_model()
 
@@ -162,3 +164,14 @@ class TeamSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+class SkillSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Skill
+        fields = [
+            "id",
+            "name",
+            "category",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]

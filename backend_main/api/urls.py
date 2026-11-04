@@ -16,6 +16,7 @@ from .views import (
     TeamDetailView,
     TeamJoinView,
     TeamLeaveView,
+    SkillListCreateView,
 )
 
 
@@ -100,4 +101,8 @@ urlpatterns = [
         TeamLeaveView.as_view(),
         name="team-leave",
     ),
+    path(
+        "skills/",
+        SkillListCreateView.as_view(),
+         name="skill-list-create"),
 ]

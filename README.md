@@ -275,6 +275,17 @@ The next development stage focuses on team management, roles and skills, workspa
 
 The initial release is planned as a full-stack web application, followed by a Flutter-based mobile application using the same backend architecture.
 
+### Latest Update — Roles & Skills (In Progress)
+
+- Added Skill, UserSkill, ProjectRole and ProjectRoleSkill models.
+- Created and applied database migrations for Roles & Skills.
+- Implemented the shared Skills Catalogue API (`GET /api/skills/`).
+- Added admin-restricted skill creation.
+- Populated and tested the catalogue with 16 sample skills.
+- Verified the Skills API successfully returns skill names and categories.
+
+**Next:** User Skills API, Project Roles APIs and role-specific skill requirements.
+
 **Author**
 
 **Naveed Mohd**
