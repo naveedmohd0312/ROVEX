@@ -282,9 +282,13 @@ The initial release is planned as a full-stack web application, followed by a Fl
 - Implemented the shared Skills Catalogue API (`GET /api/skills/`).
 - Added admin-restricted skill creation.
 - Populated and tested the catalogue with 16 sample skills.
-- Verified the Skills API successfully returns skill names and categories.
+- Implemented and tested User Skills APIs (create, list, update and delete).
+- Added duplicate skill prevention and user-specific access control.
+- Implemented Project Roles CRUD APIs (create, list, retrieve, update and delete).
+- Verified project-owner permissions and blocked unauthorized access.
+- Successfully tested all Project Roles API operations.
 
-**Next:** User Skills API, Project Roles APIs and role-specific skill requirements.
+**Next:** ProjectRoleSkill APIs for assigning, updating and removing role-specific skill requirements.
 
 **Author**
 
