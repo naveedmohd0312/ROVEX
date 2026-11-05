@@ -12,6 +12,8 @@ from .models import (
     TeamMembership,
     Skill,
     UserSkill,
+    ProjectRole,
+    ProjectRoleSkill,
 )               
 
 User = get_user_model()
@@ -209,6 +211,54 @@ class UserSkillSerializer(serializers.ModelSerializer):
             "id",
             "skill_name",
             "skill_category",
+            "created_at",
+            "updated_at",
+        ]
+
+class ProjectRoleSkillSerializer(serializers.ModelSerializer):
+    skill_name = serializers.CharField(
+        source="skill.name",
+        read_only=True,
+    )
+    skill_category = serializers.CharField(
+        source="skill.category",
+        read_only=True,
+    )
+
+    class Meta:
+        model = ProjectRoleSkill
+        fields = [
+            "id",
+            "skill",
+            "skill_name",
+            "skill_category",
+            "required_level",
+        ]
+        read_only_fields = ["id", "skill_name", "skill_category"]
+
+
+class ProjectRoleSerializer(serializers.ModelSerializer):
+    required_skills = ProjectRoleSkillSerializer(
+        many=True,
+        read_only=True,
+    )
+
+    class Meta:
+        model = ProjectRole
+        fields = [
+            "id",
+            "project",
+            "title",
+            "description",
+            "position_count",
+            "is_active",
+            "required_skills",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "project",
             "created_at",
             "updated_at",
         ]

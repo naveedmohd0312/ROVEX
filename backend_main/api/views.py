@@ -6,6 +6,11 @@ from .project_serializers import (
     ProjectApplicationStatusSerializer,
 )
 
+from rest_framework.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404
+from .models import Project, ProjectRole
+from .serializers import ProjectRoleSerializer
+
 from django.db.models import Q
 
 from rest_framework import generics, status
@@ -508,3 +513,36 @@ class UserSkillDetailView(generics.RetrieveUpdateDestroyAPIView):
         return UserSkill.objects.filter(
             user=self.request.user
         ).select_related("skill")
+
+class ProjectRoleListCreateView(generics.ListCreateAPIView):
+    serializer_class = ProjectRoleSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ProjectRole.objects.filter(
+            project_id=self.kwargs["project_id"]
+        ).prefetch_related("required_skills__skill")
+
+    def perform_create(self, serializer):
+        project = get_object_or_404(
+            Project,
+            id=self.kwargs["project_id"],
+        )
+
+        if project.owner != self.request.user:
+            raise PermissionDenied(
+                "Only the project owner can create roles."
+            )
+
+        serializer.save(project=project)
+
+
+class ProjectRoleDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ProjectRoleSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        return ProjectRole.objects.filter(
+            project__owner=self.request.user
+        ).prefetch_related("required_skills__skill")

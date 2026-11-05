@@ -117,4 +117,16 @@ urlpatterns = [
         views.UserSkillDetailView.as_view(),
         name="my-skill-detail",
     ),
+
+    # Project Roles
+    path(
+        "projects/<int:project_id>/roles/",
+        views.ProjectRoleListCreateView.as_view(),
+        name="project-role-list-create",
+    ),
+    path(
+        "project-roles/<int:pk>/",
+        views.ProjectRoleDetailView.as_view(),
+        name="project-role-detail",
+    ),
 ]
