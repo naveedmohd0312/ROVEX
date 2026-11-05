@@ -105,4 +105,16 @@ urlpatterns = [
         "skills/",
         SkillListCreateView.as_view(),
          name="skill-list-create"),
+
+        # User Skills
+    path(
+        "my-skills/",
+        views.UserSkillListCreateView.as_view(),
+        name="my-skills",
+    ),
+    path(
+        "my-skills/<int:pk>/",
+        views.UserSkillDetailView.as_view(),
+        name="my-skill-detail",
+    ),
 ]

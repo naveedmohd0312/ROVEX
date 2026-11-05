@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 
-from .models import ProjectApplication, Skill
+from .models import ProjectApplication, Skill, UserSkill
 from .project_serializers import (
     ProjectApplicationSerializer,
     ProjectApplicationStatusSerializer,
@@ -30,6 +30,7 @@ from .serializers import (
     TeamSerializer,
     TeamMembershipSerializer,
     SkillSerializer,
+    UserSkillSerializer,
 )
 
 User = get_user_model()
@@ -483,3 +484,27 @@ class SkillListCreateView(generics.ListCreateAPIView):
             if self.request.method == "POST":
                 return [IsAuthenticated(), IsAdminUser()]
             return [AllowAny()]
+
+
+class UserSkillListCreateView(generics.ListCreateAPIView):
+    serializer_class = UserSkillSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return UserSkill.objects.filter(
+            user=self.request.user
+        ).select_related("skill")
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+class UserSkillDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = UserSkillSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        return UserSkill.objects.filter(
+            user=self.request.user
+        ).select_related("skill")

@@ -11,6 +11,7 @@ from .models import (
     Team,
     TeamMembership,
     Skill,
+    UserSkill,
 )               
 
 User = get_user_model()
@@ -175,3 +176,39 @@ class SkillSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = ["id", "created_at"]
+
+class UserSkillSerializer(serializers.ModelSerializer):
+    skill_name = serializers.CharField(source="skill.name", read_only=True)
+    skill_category = serializers.CharField(source="skill.category", read_only=True)
+
+    def validate_skill(self, value):
+        request = self.context.get("request")
+
+        if request and UserSkill.objects.filter(
+            user=request.user,
+            skill=value
+        ).exists():
+            raise serializers.ValidationError(
+                "You have already added this skill to your profile."
+            )
+
+        return value
+
+    class Meta:
+        model = UserSkill
+        fields = [
+            "id",
+            "skill",
+            "skill_name",
+            "skill_category",
+            "proficiency",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "skill_name",
+            "skill_category",
+            "created_at",
+            "updated_at",
+        ]
