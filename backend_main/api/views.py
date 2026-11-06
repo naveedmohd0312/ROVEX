@@ -10,6 +10,8 @@ from rest_framework.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 from .models import Project, ProjectRole
 from .serializers import ProjectRoleSerializer
+from .models import ProjectRoleSkill
+from .serializers import ProjectRoleSkillSerializer
 
 from django.db.models import Q
 
@@ -546,3 +548,37 @@ class ProjectRoleDetailView(generics.RetrieveUpdateDestroyAPIView):
         return ProjectRole.objects.filter(
             project__owner=self.request.user
         ).prefetch_related("required_skills__skill")
+
+
+class ProjectRoleSkillListCreateView(generics.ListCreateAPIView):
+    serializer_class = ProjectRoleSkillSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ProjectRoleSkill.objects.filter(
+            project_role_id=self.kwargs["role_id"]
+        ).select_related("skill", "project_role")
+
+    def perform_create(self, serializer):
+        project_role = get_object_or_404(
+            ProjectRole,
+            id=self.kwargs["role_id"],
+        )
+
+        if project_role.project.owner != self.request.user:
+            raise PermissionDenied(
+                "Only the project owner can add required skills."
+            )
+
+        serializer.save(project_role=project_role)
+
+
+class ProjectRoleSkillDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ProjectRoleSkillSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        return ProjectRoleSkill.objects.filter(
+            project_role__project__owner=self.request.user
+        ).select_related("skill", "project_role")

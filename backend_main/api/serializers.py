@@ -3,6 +3,7 @@ from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from rest_framework import serializers
+from .models import ProjectRoleSkill
 
 from .models import (
 
@@ -216,14 +217,43 @@ class UserSkillSerializer(serializers.ModelSerializer):
         ]
 
 class ProjectRoleSkillSerializer(serializers.ModelSerializer):
-    skill_name = serializers.CharField(
-        source="skill.name",
-        read_only=True,
-    )
-    skill_category = serializers.CharField(
-        source="skill.category",
-        read_only=True,
-    )
+    skill_name = serializers.CharField(source="skill.name", read_only=True)
+    skill_category = serializers.CharField(source="skill.category", read_only=True)
+
+    def validate_skill(self, value):
+        view = self.context.get("view")
+
+        if self.instance:
+            role_id = self.instance.project_role_id
+        else:
+            role_id = view.kwargs.get("role_id") if view else None
+
+        if role_id:
+            existing = ProjectRoleSkill.objects.filter(
+                project_role_id=role_id,
+                skill=value
+            )
+
+            if self.instance:
+                existing = existing.exclude(pk=self.instance.pk)
+
+            if existing.exists():
+                raise serializers.ValidationError(
+                    "This skill is already assigned to this project role."
+                )
+
+        return value
+
+    class Meta:
+        model = ProjectRoleSkill
+        fields = [
+            "id",
+            "skill",
+            "skill_name",
+            "skill_category",
+            "required_level",
+        ]
+        read_only_fields = ["id", "skill_name", "skill_category"]
 
     class Meta:
         model = ProjectRoleSkill

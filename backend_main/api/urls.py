@@ -129,4 +129,15 @@ urlpatterns = [
         views.ProjectRoleDetailView.as_view(),
         name="project-role-detail",
     ),
+    # Project Role Skills
+    path(
+        "project-roles/<int:role_id>/skills/",
+        views.ProjectRoleSkillListCreateView.as_view(),
+        name="project-role-skill-list-create",
+    ),
+    path(
+        "project-role-skills/<int:pk>/",
+        views.ProjectRoleSkillDetailView.as_view(),
+        name="project-role-skill-detail",
+    ),
 ]
