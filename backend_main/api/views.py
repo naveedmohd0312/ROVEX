@@ -38,8 +38,21 @@ from .serializers import (
     TeamMembershipSerializer,
     SkillSerializer,
     UserSkillSerializer,
+    ClubOrganizerVerificationSerializer,
+    OrganizerDocumentSerializer,
 )
-
+from rest_framework.parsers import MultiPartParser, FormParser
+from django.utils import timezone
+from .models import (
+    ClubOrganizerVerification,
+    OrganizerDocument,
+    Event,
+    EventRegistration,
+    Hackathon,
+    HackathonTeam,
+    HackathonTeamMember,
+    HackathonRegistration,
+)
 User = get_user_model()
 
 
@@ -582,3 +595,112 @@ class ProjectRoleSkillDetailView(generics.RetrieveUpdateDestroyAPIView):
         return ProjectRoleSkill.objects.filter(
             project_role__project__owner=self.request.user
         ).select_related("skill", "project_role")
+
+# ==========================================
+# CLUB ORGANIZER VERIFICATION VIEWS
+# ==========================================
+
+class MyClubVerificationsView(generics.ListAPIView):
+    serializer_class = ClubOrganizerVerificationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ClubOrganizerVerification.objects.filter(
+            organizer=self.request.user
+        ).order_by("-submitted_at")
+
+
+class ClubOrganizerVerificationCreateView(generics.CreateAPIView):
+    serializer_class = ClubOrganizerVerificationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_create(self, serializer):
+        if self.request.user.account_type != "professional":
+            raise PermissionDenied(
+                "Only Professionals can apply for club organizer verification."
+            )
+
+        serializer.save(organizer=self.request.user)
+
+
+class OrganizerDocumentUploadView(generics.CreateAPIView):
+    serializer_class = OrganizerDocumentSerializer
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def perform_create(self, serializer):
+        verification_id = self.request.data.get("verification")
+
+        verification = get_object_or_404(
+            ClubOrganizerVerification,
+            id=verification_id,
+            organizer=self.request.user,
+        )
+
+        if verification.status != "pending":
+            raise PermissionDenied(
+                "Documents can only be uploaded for pending verifications."
+            )
+
+        serializer.save(verification=verification)
+
+
+class AdminClubVerificationListView(generics.ListAPIView):
+    serializer_class = ClubOrganizerVerificationSerializer
+    permission_classes = [IsAdminUser]
+
+    def get_queryset(self):
+        queryset = ClubOrganizerVerification.objects.select_related(
+            "organizer", "reviewed_by"
+        ).order_by("-submitted_at")
+
+        verification_status = self.request.query_params.get("status")
+
+        if verification_status:
+            queryset = queryset.filter(status=verification_status)
+
+        return queryset
+
+
+class AdminClubVerificationReviewView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, pk):
+        verification = get_object_or_404(
+            ClubOrganizerVerification,
+            pk=pk
+        )
+
+        if verification.status != "pending":
+            return Response(
+                {"error": "This verification has already been reviewed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        decision = request.data.get("status")
+        review_note = request.data.get("review_note", "")
+
+        if decision not in ["approved", "rejected"]:
+            return Response(
+                {"error": "Status must be approved or rejected."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if decision == "approved" and not verification.documents.exists():
+            return Response(
+                {"error": "At least one supporting document is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        verification.status = decision
+        verification.review_note = review_note
+        verification.reviewed_by = request.user
+        verification.reviewed_at = timezone.now()
+        verification.save()
+
+        return Response({
+            "message": f"Club verification {decision} successfully.",
+            "verification": ClubOrganizerVerificationSerializer(
+                verification
+            ).data,
+        })

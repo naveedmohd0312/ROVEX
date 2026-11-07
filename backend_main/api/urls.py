@@ -17,6 +17,11 @@ from .views import (
     TeamJoinView,
     TeamLeaveView,
     SkillListCreateView,
+    MyClubVerificationsView,
+    ClubOrganizerVerificationCreateView,
+    OrganizerDocumentUploadView,
+    AdminClubVerificationListView,
+    AdminClubVerificationReviewView,
 )
 
 
@@ -140,4 +145,16 @@ urlpatterns = [
         views.ProjectRoleSkillDetailView.as_view(),
         name="project-role-skill-detail",
     ),
+    path(
+        "my-club-verifications/",
+         MyClubVerificationsView.as_view(),
+          name="my-club-verifications"
+    ),
+
+    path("club-verifications/", ClubOrganizerVerificationCreateView.as_view(), name="club-verification-create"),
+    path("organizer-documents/", OrganizerDocumentUploadView.as_view(), name="organizer-document-upload"),
+    path("admin/club-verifications/", AdminClubVerificationListView.as_view(), name="admin-club-verifications"),
+    path("admin/club-verifications/<int:pk>/review/", AdminClubVerificationReviewView.as_view(), name="admin-club-verification-review"),
+
+
 ]

@@ -378,3 +378,339 @@ class ProjectRoleSkill(models.Model):
 
     def __str__(self):
         return f"{self.project_role.title} - {self.skill.name}"
+
+
+# ==========================================
+# CLUB ORGANIZER VERIFICATION
+# ==========================================
+
+class ClubOrganizerVerification(models.Model):
+
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+        ("expired", "Expired"),
+    ]
+
+    organizer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="club_verifications",
+    )
+
+    club_name = models.CharField(max_length=200)
+    academic_year = models.CharField(max_length=20)
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="pending",
+    )
+
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_club_verifications",
+    )
+
+    review_note = models.TextField(blank=True)
+
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organizer", "club_name", "academic_year"],
+                name="unique_organizer_club_academic_year",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.organizer.username} - {self.club_name} - {self.academic_year}"
+
+
+# ==========================================
+# ORGANIZER DOCUMENTS
+# ==========================================
+
+class OrganizerDocument(models.Model):
+
+    verification = models.ForeignKey(
+        ClubOrganizerVerification,
+        on_delete=models.CASCADE,
+        related_name="documents",
+    )
+
+    document = models.FileField(
+        upload_to="organizer_verification_documents/",
+    )
+
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Document - {self.verification.club_name}"
+
+
+# ==========================================
+# EVENT
+# ==========================================
+
+class Event(models.Model):
+
+    STATUS_CHOICES = [
+        ("upcoming", "Upcoming"),
+        ("ongoing", "Ongoing"),
+        ("completed", "Completed"),
+        ("cancelled", "Cancelled"),
+    ]
+
+    organizer_verification = models.ForeignKey(
+        ClubOrganizerVerification,
+        on_delete=models.PROTECT,
+        related_name="events",
+    )
+
+    title = models.CharField(max_length=200)
+    description = models.TextField()
+
+    location = models.CharField(max_length=250, blank=True)
+    is_online = models.BooleanField(default=False)
+    online_url = models.URLField(blank=True)
+
+    start_date = models.DateTimeField()
+    end_date = models.DateTimeField()
+    registration_deadline = models.DateTimeField(null=True, blank=True)
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="upcoming",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.title
+
+
+# ==========================================
+# EVENT REGISTRATION
+# ==========================================
+
+class EventRegistration(models.Model):
+
+    STATUS_CHOICES = [
+        ("registered", "Registered"),
+        ("cancelled", "Cancelled"),
+    ]
+
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.CASCADE,
+        related_name="registrations",
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="event_registrations",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="registered",
+    )
+
+    registered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "user"],
+                name="unique_event_registration",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.event.title}"
+
+
+# ==========================================
+# HACKATHON
+# ==========================================
+
+class Hackathon(models.Model):
+
+    STATUS_CHOICES = [
+        ("upcoming", "Upcoming"),
+        ("ongoing", "Ongoing"),
+        ("completed", "Completed"),
+        ("cancelled", "Cancelled"),
+    ]
+
+    organizer_verification = models.ForeignKey(
+        ClubOrganizerVerification,
+        on_delete=models.PROTECT,
+        related_name="hackathons",
+    )
+
+    title = models.CharField(max_length=200)
+    description = models.TextField()
+    theme = models.CharField(max_length=200, blank=True)
+
+    location = models.CharField(max_length=250, blank=True)
+    is_online = models.BooleanField(default=False)
+    online_url = models.URLField(blank=True)
+
+    start_date = models.DateTimeField()
+    end_date = models.DateTimeField()
+    registration_deadline = models.DateTimeField(null=True, blank=True)
+
+    min_team_size = models.PositiveSmallIntegerField(default=1)
+    max_team_size = models.PositiveSmallIntegerField(default=4)
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="upcoming",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.title
+
+
+# ==========================================
+# HACKATHON TEAM
+# ==========================================
+
+class HackathonTeam(models.Model):
+
+    hackathon = models.ForeignKey(
+        Hackathon,
+        on_delete=models.CASCADE,
+        related_name="teams",
+    )
+
+    team_name = models.CharField(max_length=150)
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="created_hackathon_teams",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.team_name} - {self.hackathon.title}"
+
+
+# ==========================================
+# HACKATHON TEAM MEMBERS
+# ==========================================
+
+class HackathonTeamMember(models.Model):
+
+    team = models.ForeignKey(
+        HackathonTeam,
+        on_delete=models.CASCADE,
+        related_name="members",
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="hackathon_memberships",
+    )
+
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["team", "user"],
+                name="unique_hackathon_team_member",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.team.team_name}"
+
+
+# ==========================================
+# HACKATHON REGISTRATION
+# ==========================================
+
+class HackathonRegistration(models.Model):
+
+    STATUS_CHOICES = [
+        ("registered", "Registered"),
+        ("cancelled", "Cancelled"),
+    ]
+
+    hackathon = models.ForeignKey(
+        Hackathon,
+        on_delete=models.CASCADE,
+        related_name="registrations",
+    )
+
+    # Individual registration
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="individual_hackathon_registrations",
+    )
+
+    # Team registration
+    team = models.ForeignKey(
+        HackathonTeam,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="registrations",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="registered",
+    )
+
+    registered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(user__isnull=False, team__isnull=True)
+                    | models.Q(user__isnull=True, team__isnull=False)
+                ),
+                name="hackathon_registration_individual_or_team",
+            ),
+            models.UniqueConstraint(
+                fields=["hackathon", "user"],
+                condition=models.Q(user__isnull=False),
+                name="unique_individual_hackathon_registration",
+            ),
+            models.UniqueConstraint(
+                fields=["hackathon", "team"],
+                condition=models.Q(team__isnull=False),
+                name="unique_team_hackathon_registration",
+            ),
+        ]
+
+    def __str__(self):
+        participant = self.user.username if self.user else self.team.team_name
+        return f"{participant} - {self.hackathon.title}"
+

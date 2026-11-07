@@ -6,7 +6,6 @@ from rest_framework import serializers
 from .models import ProjectRoleSkill
 
 from .models import (
-
     StudentProfile,
     ProfessionalProfile,
     Team,
@@ -15,7 +14,15 @@ from .models import (
     UserSkill,
     ProjectRole,
     ProjectRoleSkill,
-)               
+    ClubOrganizerVerification,
+    OrganizerDocument,
+    Event,
+    EventRegistration,
+    Hackathon,
+    HackathonTeam,
+    HackathonTeamMember,
+    HackathonRegistration,
+)      
 
 User = get_user_model()
 
@@ -292,3 +299,295 @@ class ProjectRoleSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+
+# ==========================================
+# CLUB ORGANIZER VERIFICATION SERIALIZER
+# ==========================================
+
+class ClubOrganizerVerificationSerializer(serializers.ModelSerializer):
+
+    organizer_username = serializers.CharField(
+        source="organizer.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = ClubOrganizerVerification
+        fields = [
+            "id",
+            "organizer",
+            "organizer_username",
+            "club_name",
+            "academic_year",
+            "status",
+            "reviewed_by",
+            "review_note",
+            "submitted_at",
+            "reviewed_at",
+        ]
+        read_only_fields = [
+            "id",
+            "organizer",
+            "organizer_username",
+            "status",
+            "reviewed_by",
+            "review_note",
+            "submitted_at",
+            "reviewed_at",
+        ]
+
+
+# ==========================================
+# ORGANIZER DOCUMENT SERIALIZER
+# ==========================================
+
+class OrganizerDocumentSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = OrganizerDocument
+        fields = [
+            "id",
+            "verification",
+            "document",
+            "uploaded_at",
+        ]
+        read_only_fields = ["id", "verification", "uploaded_at"]
+
+
+# ==========================================
+# EVENT SERIALIZER
+# ==========================================
+
+class EventSerializer(serializers.ModelSerializer):
+
+    club_name = serializers.CharField(
+        source="organizer_verification.club_name",
+        read_only=True,
+    )
+
+    organizer_username = serializers.CharField(
+        source="organizer_verification.organizer.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = Event
+        fields = [
+            "id",
+            "organizer_verification",
+            "club_name",
+            "organizer_username",
+            "title",
+            "description",
+            "location",
+            "is_online",
+            "online_url",
+            "start_date",
+            "end_date",
+            "registration_deadline",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "club_name",
+            "organizer_username",
+            "created_at",
+            "updated_at",
+        ]
+
+
+# ==========================================
+# EVENT REGISTRATION SERIALIZER
+# ==========================================
+
+class EventRegistrationSerializer(serializers.ModelSerializer):
+
+    username = serializers.CharField(
+        source="user.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = EventRegistration
+        fields = [
+            "id",
+            "event",
+            "user",
+            "username",
+            "status",
+            "registered_at",
+        ]
+        read_only_fields = [
+            "id",
+            "user",
+            "username",
+            "registered_at",
+        ]
+
+
+# ==========================================
+# HACKATHON SERIALIZER
+# ==========================================
+
+class HackathonSerializer(serializers.ModelSerializer):
+
+    club_name = serializers.CharField(
+        source="organizer_verification.club_name",
+        read_only=True,
+    )
+
+    organizer_username = serializers.CharField(
+        source="organizer_verification.organizer.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = Hackathon
+        fields = [
+            "id",
+            "organizer_verification",
+            "club_name",
+            "organizer_username",
+            "title",
+            "description",
+            "theme",
+            "location",
+            "is_online",
+            "online_url",
+            "start_date",
+            "end_date",
+            "registration_deadline",
+            "min_team_size",
+            "max_team_size",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "club_name",
+            "organizer_username",
+            "created_at",
+            "updated_at",
+        ]
+
+
+# ==========================================
+# HACKATHON TEAM MEMBER SERIALIZER
+# ==========================================
+
+class HackathonTeamMemberSerializer(serializers.ModelSerializer):
+
+    username = serializers.CharField(
+        source="user.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = HackathonTeamMember
+        fields = [
+            "id",
+            "user",
+            "username",
+            "joined_at",
+        ]
+        read_only_fields = [
+            "id",
+            "user",
+            "username",
+            "joined_at",
+        ]
+
+
+# ==========================================
+# HACKATHON TEAM SERIALIZER
+# ==========================================
+
+class HackathonTeamSerializer(serializers.ModelSerializer):
+
+    members = HackathonTeamMemberSerializer(
+        many=True,
+        read_only=True,
+    )
+
+    creator_username = serializers.CharField(
+        source="created_by.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = HackathonTeam
+        fields = [
+            "id",
+            "hackathon",
+            "team_name",
+            "created_by",
+            "creator_username",
+            "members",
+            "created_at",
+        ]
+        read_only_fields = [
+            "id",
+            "created_by",
+            "creator_username",
+            "members",
+            "created_at",
+        ]
+
+
+# ==========================================
+# HACKATHON REGISTRATION SERIALIZER
+# ==========================================
+
+class HackathonRegistrationSerializer(serializers.ModelSerializer):
+
+    username = serializers.CharField(
+        source="user.username",
+        read_only=True,
+        allow_null=True,
+    )
+
+    team_name = serializers.CharField(
+        source="team.team_name",
+        read_only=True,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = HackathonRegistration
+        fields = [
+            "id",
+            "hackathon",
+            "user",
+            "username",
+            "team",
+            "team_name",
+            "status",
+            "registered_at",
+        ]
+        read_only_fields = [
+            "id",
+            "username",
+            "team_name",
+            "registered_at",
+        ]
+
+    def validate(self, attrs):
+        user = attrs.get(
+            "user",
+            self.instance.user if self.instance else None,
+        )
+        team = attrs.get(
+            "team",
+            self.instance.team if self.instance else None,
+        )
+
+        if bool(user) == bool(team):
+            raise serializers.ValidationError(
+                "Provide either an individual user or a team, not both."
+            )
+
+        return attrs
