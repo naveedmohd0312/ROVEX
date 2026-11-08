@@ -156,5 +156,123 @@ urlpatterns = [
     path("admin/club-verifications/", AdminClubVerificationListView.as_view(), name="admin-club-verifications"),
     path("admin/club-verifications/<int:pk>/review/", AdminClubVerificationReviewView.as_view(), name="admin-club-verification-review"),
 
+    # Events
+    path("events/", views.EventListView.as_view(), name="event-list"),
+    path("events/create/", views.EventCreateView.as_view(), name="event-create"),
+    path("events/<int:pk>/", views.EventDetailView.as_view(), name="event-detail"),
+    path("events/<int:pk>/manage/", views.EventUpdateDeleteView.as_view(), name="event-manage"),
 
+
+    # Event Registrations
+    path(
+        "events/<int:event_id>/register/",
+        views.EventRegisterView.as_view(),
+        name="event-register",
+    ),
+    path(
+        "events/my-registrations/",
+        views.MyEventRegistrationsView.as_view(),
+        name="my-event-registrations",
+    ),
+    path(
+        "events/<int:event_id>/registrations/",
+        views.EventRegistrationsView.as_view(),
+        name="event-registrations",
+    ),
+    path(
+        "event-registrations/<int:registration_id>/cancel/",
+        views.EventRegistrationCancelView.as_view(),
+        name="event-registration-cancel",
+    ),
+
+
+        # Hackathon APIs
+    path(
+        "hackathons/",
+        views.HackathonListView.as_view(),
+        name="hackathon-list",
+    ),
+    path(
+        "hackathons/create/",
+        views.HackathonCreateView.as_view(),
+        name="hackathon-create",
+    ),
+    path(
+        "hackathons/<int:pk>/",
+        views.HackathonDetailView.as_view(),
+        name="hackathon-detail",
+    ),
+    path(
+        "hackathons/<int:pk>/manage/",
+        views.HackathonUpdateDeleteView.as_view(),
+        name="hackathon-manage",
+    ),
+
+    path(
+        "hackathons/<int:hackathon_id>/teams/",
+        views.HackathonTeamListCreateView.as_view(),
+        name="hackathon-team-list-create",
+    ),
+
+    path(
+        "hackathon-teams/<int:team_id>/",
+        views.HackathonTeamDetailView.as_view(),
+        name="hackathon-team-detail",
+    ),
+
+    
+# Hackathon Team Join Requests
+    path(
+        "hackathon-teams/<int:team_id>/join-requests/",
+        views.HackathonTeamJoinRequestCreateView.as_view(),
+        name="hackathon-team-join-request-create",
+    ),
+    path(
+        "hackathon-teams/my-join-requests/",
+        views.MyHackathonTeamJoinRequestsView.as_view(),
+        name="my-hackathon-team-join-requests",
+    ),
+    path(
+        "hackathon-teams/<int:team_id>/join-requests/list/",
+        views.HackathonTeamJoinRequestListView.as_view(),
+        name="hackathon-team-join-request-list",
+    ),
+    path(
+        "hackathon-join-requests/<int:request_id>/review/",
+        views.HackathonTeamJoinRequestReviewView.as_view(),
+        name="hackathon-team-join-request-review",
+    ),
+    path(
+        "hackathon-join-requests/<int:request_id>/withdraw/",
+        views.HackathonTeamJoinRequestWithdrawView.as_view(),
+        name="hackathon-team-join-request-withdraw",
+    ),
+
+    path(
+        "hackathons/<int:hackathon_id>/register/individual/",
+        views.HackathonIndividualRegisterView.as_view(),
+        name="hackathon-individual-register",
+    ),
+    path(
+        "hackathons/my-registrations/",
+        views.MyHackathonRegistrationsView.as_view(),
+        name="my-hackathon-registrations",
+    ),
+    path(
+        "hackathon-registrations/<int:registration_id>/cancel/",
+        views.HackathonIndividualRegistrationCancelView.as_view(),
+        name="hackathon-individual-registration-cancel",
+    ),
+
+    path(
+        "hackathons/<int:hackathon_id>/register/individual/",
+        views.HackathonIndividualRegisterView.as_view(),
+        name="hackathon-individual-register",
+    ),
+
+    path(
+        "hackathon-teams/<int:team_id>/register/",
+        views.HackathonTeamRegistrationView.as_view(),
+        name="hackathon-team-register",
+    ),
 ]

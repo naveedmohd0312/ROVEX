@@ -646,6 +646,45 @@ class HackathonTeamMember(models.Model):
         return f"{self.user.username} - {self.team.team_name}"
 
 
+class HackathonTeamJoinRequest(models.Model):
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("accepted", "Accepted"),
+        ("rejected", "Rejected"),
+    ]
+
+    team = models.ForeignKey(
+        HackathonTeam,
+        on_delete=models.CASCADE,
+        related_name="join_requests",
+    )
+    applicant = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="hackathon_join_requests",
+    )
+    message = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=10,
+        choices=STATUS_CHOICES,
+        default="pending",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["team", "applicant"],
+                name="unique_hackathon_team_join_request",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.applicant.username} → {self.team.team_name} ({self.status})"
+
+
+
 # ==========================================
 # HACKATHON REGISTRATION
 # ==========================================
@@ -713,4 +752,5 @@ class HackathonRegistration(models.Model):
     def __str__(self):
         participant = self.user.username if self.user else self.team.team_name
         return f"{participant} - {self.hackathon.title}"
+
 

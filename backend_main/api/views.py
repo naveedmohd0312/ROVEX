@@ -40,6 +40,14 @@ from .serializers import (
     UserSkillSerializer,
     ClubOrganizerVerificationSerializer,
     OrganizerDocumentSerializer,
+    EventSerializer,
+    EventRegistrationSerializer,
+    HackathonSerializer,
+    HackathonTeamSerializer,
+    HackathonTeamMemberSerializer,
+    HackathonTeamJoinRequestSerializer,
+    HackathonRegistrationSerializer,
+    
 )
 from rest_framework.parsers import MultiPartParser, FormParser
 from django.utils import timezone
@@ -52,6 +60,7 @@ from .models import (
     HackathonTeam,
     HackathonTeamMember,
     HackathonRegistration,
+    HackathonTeamJoinRequest,
 )
 User = get_user_model()
 
@@ -704,3 +713,759 @@ class AdminClubVerificationReviewView(APIView):
                 verification
             ).data,
         })
+
+
+# ==========================================
+# EVENT APIs
+# ==========================================
+
+class EventListView(generics.ListAPIView):
+    serializer_class = EventSerializer
+    permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        queryset = Event.objects.select_related(
+            "organizer_verification",
+            "organizer_verification__organizer",
+        ).order_by("-created_at")
+
+        event_status = self.request.query_params.get("status")
+        search = self.request.query_params.get("search")
+
+        if event_status:
+            queryset = queryset.filter(status=event_status)
+
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search)
+                | Q(description__icontains=search)
+                | Q(organizer_verification__club_name__icontains=search)
+            )
+
+        return queryset
+
+
+class EventDetailView(generics.RetrieveAPIView):
+    serializer_class = EventSerializer
+    permission_classes = [AllowAny]
+
+    queryset = Event.objects.select_related(
+        "organizer_verification",
+        "organizer_verification__organizer",
+    )
+
+
+class EventCreateView(generics.CreateAPIView):
+    serializer_class = EventSerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_create(self, serializer):
+        user = self.request.user
+
+        if user.account_type != "professional":
+            raise PermissionDenied(
+                "Only Professionals can create events."
+            )
+
+        verification_id = self.request.data.get(
+            "organizer_verification"
+        )
+
+        verification = get_object_or_404(
+            ClubOrganizerVerification,
+            id=verification_id,
+            organizer=user,
+            status="approved",
+        )
+
+        serializer.save(organizer_verification=verification)
+
+
+class EventUpdateDeleteView(
+    generics.RetrieveUpdateDestroyAPIView
+):
+    serializer_class = EventSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Event.objects.filter(
+            organizer_verification__organizer=self.request.user,
+            organizer_verification__status="approved",
+        )
+
+# ==========================================
+# EVENT REGISTRATION APIs
+# ==========================================
+
+class EventRegisterView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, event_id):
+        event = get_object_or_404(
+            Event.objects.select_for_update(),
+            id=event_id,
+        )
+
+        if event.status != "upcoming":
+            return Response(
+                {"error": "This event is not accepting registrations."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if (
+            event.registration_deadline
+            and timezone.now() > event.registration_deadline
+        ):
+            return Response(
+                {"error": "The registration deadline has passed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        registration, created = EventRegistration.objects.get_or_create(
+            event=event,
+            user=request.user,
+            defaults={"status": "registered"},
+        )
+
+        if not created:
+            if registration.status == "registered":
+                return Response(
+                    {"error": "You are already registered for this event."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            registration.status = "registered"
+            registration.registered_at = timezone.now()
+            registration.save(
+                update_fields=["status", "registered_at"]
+            )
+
+        return Response(
+            {
+                "message": "Successfully registered for the event.",
+                "registration": EventRegistrationSerializer(
+                    registration
+                ).data,
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class MyEventRegistrationsView(generics.ListAPIView):
+    serializer_class = EventRegistrationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return EventRegistration.objects.filter(
+            user=self.request.user
+        ).select_related("event").order_by("-registered_at")
+
+
+class EventRegistrationsView(generics.ListAPIView):
+    serializer_class = EventRegistrationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        event = get_object_or_404(
+            Event,
+            id=self.kwargs["event_id"],
+        )
+
+        if event.organizer_verification.organizer_id != self.request.user.id:
+            raise PermissionDenied(
+                "Only the event organizer can view registrations."
+            )
+
+        return EventRegistration.objects.filter(
+            event=event,
+            status="registered",
+        ).select_related("user", "event").order_by("-registered_at")
+
+
+class EventRegistrationCancelView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, registration_id):
+        registration = get_object_or_404(
+            EventRegistration,
+            id=registration_id,
+            user=request.user,
+        )
+
+        if registration.status == "cancelled":
+            return Response(
+                {"error": "This registration is already cancelled."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        registration.status = "cancelled"
+        registration.save(update_fields=["status"])
+
+        return Response({
+            "message": "Event registration cancelled successfully."
+        })
+
+# ==========================================
+# HACKATHON CRUD APIs
+# ==========================================
+
+class HackathonListView(generics.ListAPIView):
+    serializer_class = HackathonSerializer
+    permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        queryset = Hackathon.objects.select_related(
+            "organizer_verification",
+            "organizer_verification__organizer",
+        ).order_by("-created_at")
+
+        hackathon_status = self.request.query_params.get("status")
+        search = self.request.query_params.get("search")
+        theme = self.request.query_params.get("theme")
+
+        if hackathon_status:
+            queryset = queryset.filter(status=hackathon_status)
+
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search)
+                | Q(description__icontains=search)
+                | Q(theme__icontains=search)
+                | Q(organizer_verification__club_name__icontains=search)
+            )
+
+        if theme:
+            queryset = queryset.filter(theme__icontains=theme)
+
+        return queryset
+
+
+class HackathonDetailView(generics.RetrieveAPIView):
+    serializer_class = HackathonSerializer
+    permission_classes = [AllowAny]
+
+    queryset = Hackathon.objects.select_related(
+        "organizer_verification",
+        "organizer_verification__organizer",
+    )
+
+
+class HackathonCreateView(generics.CreateAPIView):
+    serializer_class = HackathonSerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_create(self, serializer):
+        user = self.request.user
+
+        if user.account_type != "professional":
+            raise PermissionDenied(
+                "Only Professionals can create hackathons."
+            )
+
+        verification_id = self.request.data.get(
+            "organizer_verification"
+        )
+
+        verification = get_object_or_404(
+            ClubOrganizerVerification,
+            id=verification_id,
+            organizer=user,
+            status="approved",
+        )
+
+        serializer.save(organizer_verification=verification)
+
+
+class HackathonUpdateDeleteView(
+    generics.RetrieveUpdateDestroyAPIView
+):
+    serializer_class = HackathonSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Hackathon.objects.filter(
+            organizer_verification__organizer=self.request.user,
+            organizer_verification__status="approved",
+        )
+
+# =========================================================
+# HACKATHON TEAM MANAGEMENT
+# =========================================================
+
+class HackathonTeamListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, hackathon_id):
+        hackathon = get_object_or_404(Hackathon, pk=hackathon_id)
+
+        teams = (
+            HackathonTeam.objects
+            .filter(hackathon=hackathon)
+            .select_related("created_by")
+            .prefetch_related("members__user")
+        )
+
+        serializer = HackathonTeamSerializer(teams, many=True)
+        return Response(serializer.data)
+
+    @transaction.atomic
+    def post(self, request, hackathon_id):
+        hackathon = get_object_or_404(
+            Hackathon.objects.select_for_update(),
+            pk=hackathon_id,
+        )
+
+        now = timezone.now()
+
+        if hackathon.status != "upcoming":
+            return Response(
+                {"error": "Teams can only be created for upcoming hackathons."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if (
+            hackathon.registration_deadline
+            and now > hackathon.registration_deadline
+        ):
+            return Response(
+                {"error": "The registration deadline has passed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = HackathonTeamSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        team = serializer.save(
+            hackathon=hackathon,
+            created_by=request.user,
+        )
+
+        HackathonTeamMember.objects.create(
+            team=team,
+            user=request.user,
+        )
+
+        return Response(
+            HackathonTeamSerializer(team).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+# ==========================================
+# HACKATHON TEAM JOIN REQUESTS
+# ==========================================
+
+class HackathonTeamJoinRequestCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, team_id):
+        team = get_object_or_404(
+            HackathonTeam.objects.select_related("hackathon", "created_by"),
+            pk=team_id,
+        )
+
+        if team.created_by_id == request.user.id:
+            return Response(
+                {"error": "You cannot request to join your own team."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if HackathonTeamMember.objects.filter(
+            team=team, user=request.user
+        ).exists():
+            return Response(
+                {"error": "You are already a member of this team."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        hackathon = team.hackathon
+        if hackathon.status != "upcoming":
+            return Response(
+                {"error": "Join requests are only allowed for upcoming hackathons."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if (
+            hackathon.registration_deadline
+            and timezone.now() > hackathon.registration_deadline
+        ):
+            return Response(
+                {"error": "The registration deadline has passed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = HackathonTeamJoinRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        join_request = HackathonTeamJoinRequest.objects.filter(
+            team=team,
+            applicant=request.user,
+        ).first()
+
+        if join_request:
+            if join_request.status == "pending":
+                return Response(
+                    {"error": "You already have a pending request for this team."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if join_request.status == "accepted":
+                return Response(
+                    {"error": "Your request has already been accepted."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Allow an applicant to resubmit a previously rejected request.
+            join_request.message = serializer.validated_data.get("message", "")
+            join_request.status = "pending"
+            join_request.reviewed_at = None
+            join_request.save(
+                update_fields=["message", "status", "reviewed_at"]
+            )
+        else:
+            join_request = serializer.save(
+                team=team,
+                applicant=request.user,
+            )
+
+        return Response(
+            HackathonTeamJoinRequestSerializer(join_request).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MyHackathonTeamJoinRequestsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        requests = (
+            HackathonTeamJoinRequest.objects
+            .filter(applicant=request.user)
+            .select_related("team", "team__hackathon")
+            .order_by("-created_at")
+        )
+
+        serializer = HackathonTeamJoinRequestSerializer(
+            requests, many=True
+        )
+        return Response(serializer.data)
+
+
+class HackathonTeamJoinRequestListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, team_id):
+        team = get_object_or_404(HackathonTeam, pk=team_id)
+
+        if team.created_by_id != request.user.id:
+            return Response(
+                {"error": "Only the team creator can view join requests."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        requests = (
+            HackathonTeamJoinRequest.objects
+            .filter(team=team)
+            .select_related("applicant")
+            .order_by("-created_at")
+        )
+
+        serializer = HackathonTeamJoinRequestSerializer(
+            requests, many=True
+        )
+        return Response(serializer.data)
+
+
+class HackathonTeamJoinRequestReviewView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def patch(self, request, request_id):
+        new_status = request.data.get("status")
+
+        if new_status not in ["accepted", "rejected"]:
+            return Response(
+                {"error": "Status must be accepted or rejected."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        join_request = get_object_or_404(
+            HackathonTeamJoinRequest.objects.select_for_update()
+            .select_related("team", "team__hackathon"),
+            pk=request_id,
+        )
+
+        team = HackathonTeam.objects.select_for_update().get(
+            pk=join_request.team_id
+        )
+
+        if team.created_by_id != request.user.id:
+            return Response(
+                {"error": "Only the team creator can review requests."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if join_request.status != "pending":
+            return Response(
+                {"error": "This request has already been reviewed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if new_status == "accepted":
+            hackathon = team.hackathon
+
+            if hackathon.status != "upcoming":
+                return Response(
+                    {"error": "This hackathon is no longer accepting members."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if (
+                hackathon.registration_deadline
+                and timezone.now() > hackathon.registration_deadline
+            ):
+                return Response(
+                    {"error": "The registration deadline has passed."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            member_count = HackathonTeamMember.objects.filter(
+                team=team
+            ).count()
+
+            if member_count >= hackathon.max_team_size:
+                return Response(
+                    {"error": "This team has reached its maximum size."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            HackathonTeamMember.objects.get_or_create(
+                team=team,
+                user=join_request.applicant,
+            )
+
+        join_request.status = new_status
+        join_request.reviewed_at = timezone.now()
+        join_request.save(update_fields=["status", "reviewed_at"])
+
+        return Response(
+            HackathonTeamJoinRequestSerializer(join_request).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class HackathonTeamJoinRequestWithdrawView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, request_id):
+        join_request = get_object_or_404(
+            HackathonTeamJoinRequest,
+            pk=request_id,
+            applicant=request.user,
+        )
+
+        if join_request.status != "pending":
+            return Response(
+                {"error": "Only pending requests can be withdrawn."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        join_request.delete()
+
+        return Response(
+            {"message": "Join request withdrawn successfully."},
+            status=status.HTTP_200_OK,
+        )
+
+
+# ==========================================
+# HACKATHON INDIVIDUAL REGISTRATION
+# ==========================================
+
+class HackathonIndividualRegisterView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, hackathon_id):
+        hackathon = get_object_or_404(
+            Hackathon.objects.select_for_update(),
+            pk=hackathon_id,
+        )
+
+        if hackathon.status != "upcoming":
+            return Response(
+                {"error": "Registration is only available for upcoming hackathons."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if (
+            hackathon.registration_deadline
+            and timezone.now() > hackathon.registration_deadline
+        ):
+            return Response(
+                {"error": "The registration deadline has passed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if HackathonRegistration.objects.filter(
+            hackathon=hackathon,
+            user=request.user,
+            status="registered",
+        ).exists():
+            return Response(
+                {"error": "You are already registered individually."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if HackathonRegistration.objects.filter(
+            hackathon=hackathon,
+            team__members__user=request.user,
+            status="registered",
+        ).exists():
+            return Response(
+                {"error": "You are already registered through a team."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        registration = HackathonRegistration.objects.create(
+            hackathon=hackathon,
+            user=request.user,
+        )
+
+        return Response(
+            HackathonRegistrationSerializer(registration).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MyHackathonRegistrationsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user_id = request.user.id
+
+        registrations = (
+            HackathonRegistration.objects
+            .filter(
+                Q(user_id=user_id)
+                | Q(team__created_by_id=user_id)
+                | Q(team__members__user_id=user_id)
+            )
+            .select_related("hackathon", "team")
+            .distinct()
+            .order_by("-registered_at")
+        )
+
+        serializer = HackathonRegistrationSerializer(
+            registrations,
+            many=True,
+        )
+
+        return Response(serializer.data)
+
+
+class HackathonIndividualRegistrationCancelView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, registration_id):
+        registration = get_object_or_404(
+            HackathonRegistration.objects.select_for_update(),
+            pk=registration_id,
+            user=request.user,
+        )
+
+        if registration.status == "cancelled":
+            return Response(
+                {"error": "Registration is already cancelled."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        registration.status = "cancelled"
+        registration.save(update_fields=["status"])
+
+        return Response(
+            HackathonRegistrationSerializer(registration).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class HackathonTeamDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, team_id):
+        team = get_object_or_404(
+            HackathonTeam.objects
+            .select_related("hackathon", "created_by")
+            .prefetch_related("members__user"),
+            pk=team_id,
+        )
+
+        serializer = HackathonTeamSerializer(team)
+        return Response(serializer.data)
+
+
+# ==========================================
+# HACKATHON TEAM REGISTRATION
+# ==========================================
+
+class HackathonTeamRegistrationView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, team_id):
+        team = get_object_or_404(
+            HackathonTeam.objects.select_for_update().select_related("hackathon"),
+            pk=team_id,
+        )
+
+        hackathon = team.hackathon
+
+        if team.created_by_id != request.user.id:
+            return Response(
+                {"error": "Only the team creator can register this team."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if hackathon.status != "upcoming":
+            return Response(
+                {"error": "Registration is only available for upcoming hackathons."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if hackathon.registration_deadline and timezone.now() > hackathon.registration_deadline:
+            return Response(
+                {"error": "The registration deadline has passed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        member_count = team.members.count()
+
+        if not hackathon.min_team_size <= member_count <= hackathon.max_team_size:
+            return Response(
+                {"error": "Team size does not meet the hackathon requirements."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        registration, created = HackathonRegistration.objects.get_or_create(
+            hackathon=hackathon,
+            team=team,
+            defaults={"status": "registered"},
+        )
+
+        if not created:
+            if registration.status == "registered":
+                return Response(
+                    {"error": "This team is already registered."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            registration.status = "registered"
+            registration.registered_at = timezone.now()
+            registration.save(update_fields=["status", "registered_at"])
+
+        return Response(
+            HackathonRegistrationSerializer(registration).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )

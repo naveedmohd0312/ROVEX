@@ -22,6 +22,7 @@ from .models import (
     HackathonTeam,
     HackathonTeamMember,
     HackathonRegistration,
+    HackathonTeamJoinRequest,
 )      
 
 User = get_user_model()
@@ -502,6 +503,36 @@ class HackathonTeamMemberSerializer(serializers.ModelSerializer):
         ]
 
 
+class HackathonTeamJoinRequestSerializer(serializers.ModelSerializer):
+    applicant_username = serializers.CharField(
+        source="applicant.username",
+        read_only=True,
+    )
+
+    class Meta:
+        model = HackathonTeamJoinRequest
+        fields = [
+            "id",
+            "team",
+            "applicant",
+            "applicant_username",
+            "message",
+            "status",
+            "created_at",
+            "reviewed_at",
+        ]
+        read_only_fields = [
+            "id",
+            "team",
+            "applicant",
+            "applicant_username",
+            "status",
+            "created_at",
+            "reviewed_at",
+        ]
+
+
+
 # ==========================================
 # HACKATHON TEAM SERIALIZER
 # ==========================================
@@ -531,6 +562,7 @@ class HackathonTeamSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id",
+            "hackathon",
             "created_by",
             "creator_username",
             "members",
