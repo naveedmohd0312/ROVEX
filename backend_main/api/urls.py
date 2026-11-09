@@ -265,14 +265,24 @@ urlpatterns = [
     ),
 
     path(
-        "hackathons/<int:hackathon_id>/register/individual/",
-        views.HackathonIndividualRegisterView.as_view(),
-        name="hackathon-individual-register",
-    ),
-
-    path(
         "hackathon-teams/<int:team_id>/register/",
         views.HackathonTeamRegistrationView.as_view(),
         name="hackathon-team-register",
+    ),
+
+    path(
+        "hackathons/<int:hackathon_id>/registrations/",
+        views.HackathonOrganizerRegistrationsView.as_view(),
+        name="hackathon-organizer-registrations",
+    ),
+    path(
+        "hackathon-teams/<int:team_id>/leave/",
+        views.HackathonTeamLeaveView.as_view(),
+        name="hackathon-team-leave",
+    ),
+    path(
+        "hackathon-teams/<int:team_id>/members/<int:user_id>/remove/",
+        views.HackathonTeamRemoveMemberView.as_view(),
+        name="hackathon-team-remove-member",
     ),
 ]

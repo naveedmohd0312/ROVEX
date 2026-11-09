@@ -623,3 +623,38 @@ class HackathonRegistrationSerializer(serializers.ModelSerializer):
             )
 
         return attrs
+
+        #HackathonOrganizerRegistrationSerializer
+class HackathonOrganizerRegistrationSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(
+        source="user.username",
+        read_only=True,
+        allow_null=True,
+    )
+
+    team_name = serializers.CharField(
+        source="team.team_name",
+        read_only=True,
+        allow_null=True,
+    )
+
+    team_members = HackathonTeamMemberSerializer(
+        source="team.members",
+        many=True,
+        read_only=True,
+    )
+
+    class Meta:
+        model = HackathonRegistration
+        fields = [
+            "id",
+            "hackathon",
+            "user",
+            "username",
+            "team",
+            "team_name",
+            "team_members",
+            "status",
+            "registered_at",
+        ]
+        read_only_fields = fields

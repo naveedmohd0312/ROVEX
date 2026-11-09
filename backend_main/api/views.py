@@ -22,6 +22,9 @@ from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.db import transaction
+from django.shortcuts import get_object_or_404
+from rest_framework.permissions import IsAuthenticated
+from rest_framework import status
 
 
 from .models import Project, Team, TeamMembership
@@ -47,6 +50,8 @@ from .serializers import (
     HackathonTeamMemberSerializer,
     HackathonTeamJoinRequestSerializer,
     HackathonRegistrationSerializer,
+    HackathonOrganizerRegistrationSerializer,
+
     
 )
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -1469,3 +1474,177 @@ class HackathonTeamRegistrationView(APIView):
             HackathonRegistrationSerializer(registration).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+    # HACKATHON TEAM MEMBER MANAGEMENT
+
+def cancel_registration_if_team_below_minimum(team):
+    """Cancel active registration if the team no longer meets minimum size."""
+    member_count = team.members.count()
+
+    if member_count < team.hackathon.min_team_size:
+        HackathonRegistration.objects.filter(
+            team=team,
+            status="registered",
+        ).update(status="cancelled")
+
+
+class HackathonTeamLeaveView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, team_id):
+        with transaction.atomic():
+            team = get_object_or_404(
+                HackathonTeam.objects.select_for_update().select_related(
+                    "hackathon"
+                ),
+                pk=team_id,
+            )
+
+            if team.created_by_id == request.user.id:
+                return Response(
+                    {"error": "The team creator cannot leave their own team."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            hackathon = team.hackathon
+
+            if hackathon.status != "upcoming":
+                return Response(
+                    {"error": "You cannot leave after the hackathon has started."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if (
+                hackathon.registration_deadline
+                and timezone.now() > hackathon.registration_deadline
+            ):
+                return Response(
+                    {"error": "The registration deadline has passed."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            membership = HackathonTeamMember.objects.filter(
+                team=team,
+                user=request.user,
+            ).first()
+
+            if not membership:
+                return Response(
+                    {"error": "You are not a member of this team."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            membership.delete()
+
+            cancel_registration_if_team_below_minimum(team)
+
+        return Response(
+            {"message": "You have successfully left the team."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class HackathonTeamRemoveMemberView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, team_id, user_id):
+        with transaction.atomic():
+            team = get_object_or_404(
+                HackathonTeam.objects.select_for_update().select_related(
+                    "hackathon"
+                ),
+                pk=team_id,
+            )
+
+            if team.created_by_id != request.user.id:
+                return Response(
+                    {"error": "Only the team creator can remove members."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            if user_id == team.created_by_id:
+                return Response(
+                    {"error": "The team creator cannot remove themselves."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            hackathon = team.hackathon
+
+            if hackathon.status != "upcoming":
+                return Response(
+                    {"error": "Members cannot be removed after the hackathon starts."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if (
+                hackathon.registration_deadline
+                and timezone.now() > hackathon.registration_deadline
+            ):
+                return Response(
+                    {"error": "The registration deadline has passed."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            membership = HackathonTeamMember.objects.filter(
+                team=team,
+                user_id=user_id,
+            ).first()
+
+            if not membership:
+                return Response(
+                    {"error": "This user is not a member of the team."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            membership.delete()
+
+            cancel_registration_if_team_below_minimum(team)
+
+        return Response(
+            {"message": "Team member removed successfully."},
+            status=status.HTTP_200_OK,
+        )
+
+# ==========================================
+# HACKATHON ORGANIZER REGISTRATION MANAGEMENT
+# ==========================================
+
+class HackathonOrganizerRegistrationsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, hackathon_id):
+        hackathon = get_object_or_404(
+            Hackathon.objects.select_related(
+                "organizer_verification",
+            ),
+            pk=hackathon_id,
+        )
+
+        if hackathon.organizer_verification.organizer_id != request.user.id:
+            return Response(
+                {"error": "You are not authorized to view these registrations."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        registrations = (
+            HackathonRegistration.objects
+            .filter(
+                hackathon=hackathon,
+                status="registered",
+            )
+            .select_related(
+                "hackathon",
+                "user",
+                "team",
+            )
+            .prefetch_related(
+                "team__members__user",
+            )
+            .order_by("-registered_at")
+        )
+
+        serializer = HackathonOrganizerRegistrationSerializer(
+            registrations,
+            many=True,
+        )
+
+        return Response(serializer.data)
