@@ -6,6 +6,15 @@ from .project_serializers import (
     ProjectApplicationStatusSerializer,
 )
 
+from django.contrib.auth.tokens import PasswordResetTokenGenerator
+from django.utils.http import (
+    urlsafe_base64_encode,
+    urlsafe_base64_decode,
+)
+from django.utils.encoding import force_bytes, force_str
+from django.core.mail import send_mail
+from django.conf import settings
+
 from rest_framework.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 from .models import Project, ProjectRole
@@ -51,6 +60,8 @@ from .serializers import (
     HackathonTeamJoinRequestSerializer,
     HackathonRegistrationSerializer,
     HackathonOrganizerRegistrationSerializer,
+    PasswordResetRequestSerializer,
+    PasswordResetConfirmSerializer,
 
     
 )
@@ -66,6 +77,8 @@ from .models import (
     HackathonTeamMember,
     HackathonRegistration,
     HackathonTeamJoinRequest,
+    StudentProfile,
+    ProfessionalProfile,
 )
 User = get_user_model()
 
@@ -151,12 +164,133 @@ def login(request):
         status=status.HTTP_400_BAD_REQUEST,
     )
 
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def logout(request):
+    request.user.auth_token.delete()
+
+    return Response({
+        "status": "success",
+        "message": "Logout successful."
+    }, status=status.HTTP_200_OK)
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def password_reset_request(request):
+    serializer = PasswordResetRequestSerializer(data=request.data)
+
+    if not serializer.is_valid():
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    email = serializer.validated_data["email"]
+
+    users = User.objects.filter(
+        email__iexact=email,
+        is_active=True,
+    )
+
+    for user in users:
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = PasswordResetTokenGenerator().make_token(user)
+
+        send_mail(
+            subject="ROVEX Password Reset",
+            message=(
+                f"Hello {user.username},\n\n"
+                "Use the following details to reset your ROVEX password:\n"
+                f"UID: {uid}\n"
+                f"Reset token: {token}\n\n"
+                "Submit these details to the ROVEX password-reset "
+                "confirmation API.\n\n"
+                "If you did not request this, ignore this email."
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            fail_silently=False,
+        )
+
+    return Response({
+        "message": (
+            "If an account exists with that email, "
+            "password reset instructions have been sent."
+        )
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def password_reset_confirm(request):
+    serializer = PasswordResetConfirmSerializer(data=request.data)
+
+    if not serializer.is_valid():
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    data = serializer.validated_data
+
+    try:
+        user_id = force_str(urlsafe_base64_decode(data["uid"]))
+        user = User.objects.get(pk=user_id, is_active=True)
+    except (ValueError, TypeError, OverflowError, User.DoesNotExist):
+        return Response(
+            {"error": "Invalid or expired reset link."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    token_generator = PasswordResetTokenGenerator()
+
+    if not token_generator.check_token(user, data["token"]):
+        return Response(
+            {"error": "Invalid or expired reset link."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user.set_password(data["new_password"])
+    user.save(update_fields=["password"])
+
+    # Invalidate existing DRF authentication tokens.
+    Token.objects.filter(user=user).delete()
+
+    return Response({
+        "status": "success",
+        "message": "Password reset successful. Please log in again."
+    }, status=status.HTTP_200_OK)
+
+
 
 class MyProfileView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def get_user_profile(self, user):
+        if user.account_type == "student":
+            profile, _ = StudentProfile.objects.get_or_create(
+                user=user
+            )
+            return profile, StudentProfileSerializer
+
+        if user.account_type == "professional":
+            profile, _ = ProfessionalProfile.objects.get_or_create(
+                user=user
+            )
+            return profile, ProfessionalProfileSerializer
+
+        return None, None
+
     def get(self, request):
         user = request.user
+
+        profile, serializer_class = self.get_user_profile(user)
+
+        if profile is None:
+            return Response(
+                {"error": "Invalid account type. Please contact support."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         data = {
             "id": user.id,
@@ -165,39 +299,31 @@ class MyProfileView(APIView):
             "first_name": user.first_name,
             "last_name": user.last_name,
             "account_type": user.account_type,
+            "profile": serializer_class(profile).data,
         }
-
-        if user.account_type == "student":
-            profile = StudentProfileSerializer(
-                user.student_profile
-            ).data
-        else:
-            profile = ProfessionalProfileSerializer(
-                user.professional_profile
-            ).data
-
-        data["profile"] = profile
 
         return Response(data)
 
     def patch(self, request):
         user = request.user
 
-        if user.account_type == "student":
-            serializer = StudentProfileSerializer(
-                user.student_profile,
-                data=request.data,
-                partial=True,
+        profile, serializer_class = self.get_user_profile(user)
+
+        if profile is None:
+            return Response(
+                {"error": "Invalid account type. Please contact support."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-        else:
-            serializer = ProfessionalProfileSerializer(
-                user.professional_profile,
-                data=request.data,
-                partial=True,
-            )
+
+        serializer = serializer_class(
+            profile,
+            data=request.data,
+            partial=True,
+        )
 
         if serializer.is_valid():
             serializer.save()
+
             return Response({
                 "message": "Profile updated successfully.",
                 "profile": serializer.data,
@@ -207,6 +333,7 @@ class MyProfileView(APIView):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST,
         )
+
 class ProjectCreateView(generics.CreateAPIView):
     serializer_class = ProjectSerializer
     permission_classes = [IsAuthenticated]
