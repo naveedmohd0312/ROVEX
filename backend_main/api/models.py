@@ -21,6 +21,8 @@ class User(AbstractUser):
         default="student",
     )
 
+    email_verified = models.BooleanField(default=True)
+
     def __str__(self):
         return self.username
 

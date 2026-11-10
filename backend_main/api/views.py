@@ -1,4 +1,6 @@
 from django.contrib.auth import get_user_model
+from django.urls import reverse
+from .tokens import email_verification_token
 
 from .models import ProjectApplication, Skill, UserSkill
 from .project_serializers import (
@@ -100,6 +102,26 @@ def register(request):
 
     if serializer.is_valid():
         user = serializer.save()
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+
+        token = email_verification_token.make_token(user)
+
+        verification_url = request.build_absolute_uri(
+            reverse("verify_email")
+        ) + f"?uid={uid}&token={token}"
+
+        send_mail(
+            subject="Verify your ROVEX email",
+            message=(
+                f"Hi {user.username},\n\n"
+                "Welcome to ROVEX!\n"
+                "Please verify your email using this link:\n\n"
+                f"{verification_url}\n\n"
+                "If you did not create this account, ignore this email."
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+        )
         return Response({
             "status": "success",
             "message": "Account created successfully.",
@@ -115,6 +137,42 @@ def register(request):
         serializer.errors,
         status=status.HTTP_400_BAD_REQUEST,
     )
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def verify_email(request):
+    uid = request.query_params.get("uid")
+    token = request.query_params.get("token")
+
+    if not uid or not token:
+        return Response(
+            {"error": "Missing verification details."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        user_id = force_str(urlsafe_base64_decode(uid))
+        user = User.objects.get(pk=user_id)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        return Response(
+            {"error": "Invalid verification link."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if user.email_verified:
+        return Response({"message": "Email already verified."})
+
+    if not email_verification_token.check_token(user, token):
+        return Response(
+            {"error": "Invalid or expired verification link."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user.email_verified = True
+    user.save(update_fields=["email_verified"])
+
+    return Response({"message": "Email verified successfully. You can now log in."})
+
+    
 
 
 @api_view(["GET"])

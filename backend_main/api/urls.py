@@ -308,4 +308,10 @@ urlpatterns = [
         views.password_reset_confirm,
         name="password_reset_confirm",
     ),
+    path(
+        "auth/verify-email/",
+        views.verify_email,
+        name="verify_email",
+    ),
+
 ]

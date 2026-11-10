@@ -73,6 +73,7 @@ class RegistrationSerializer(serializers.ModelSerializer):
 
         user = User.objects.create_user(
             password=password,
+            email_verified=False,
             **validated_data,
         )
 
@@ -102,6 +103,11 @@ class LoginSerializer(serializers.Serializer):
         if not user.is_active:
             raise serializers.ValidationError(
                 "This account is inactive."
+            )
+        
+        if not user.email_verified:
+            raise serializers.ValidationError(
+                "Please verify your email address before logging in."
             )
 
         attrs["user"] = user
