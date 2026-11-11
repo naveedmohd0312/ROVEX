@@ -26,7 +26,6 @@ from .views import (
 
 
 urlpatterns = [
-    path("health/", views.health_check, name="health_check"),
 
     path("auth/register/", views.register, name="register"),
     path("auth/login/", views.login, name="login"),
@@ -285,18 +284,13 @@ urlpatterns = [
         views.HackathonTeamRemoveMemberView.as_view(),
         name="hackathon-team-remove-member",
     ),
-    path("auth/logout/", views.logout, name="logout"),
+    
 
     path("health/", views.health_check, name="health_check"),
 
-    path("auth/register/", views.register, name="register"),
-    path("auth/login/", views.login, name="login"),
+    
     path("auth/logout/", views.logout, name="logout"),
-    path(
-        "auth/check-username/",
-        views.check_username,
-        name="check_username",
-    ),
+
 
     path(
         "auth/password-reset/",
