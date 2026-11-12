@@ -2,6 +2,10 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from .tokens import email_verification_token
 
+from .models import Notification
+from .serializers import NotificationSerializer
+from .notification_service import mark_notification_as_read
+
 from .models import ProjectApplication, Skill, UserSkill
 from .project_serializers import (
     ProjectApplicationSerializer,
@@ -1833,3 +1837,72 @@ class HackathonOrganizerRegistrationsView(APIView):
         )
 
         return Response(serializer.data)
+
+# ==========================================
+# NOTIFICATION APIs
+# ==========================================
+
+class NotificationListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        notifications = Notification.objects.filter(
+            recipient=request.user
+        ).order_by("-created_at")
+
+        serializer = NotificationSerializer(
+            notifications,
+            many=True,
+        )
+
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class NotificationUnreadCountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        count = Notification.objects.filter(
+            recipient=request.user,
+            is_read=False,
+        ).count()
+
+        return Response(
+            {"unread_count": count},
+            status=status.HTTP_200_OK,
+        )
+
+
+class NotificationDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, notification_id):
+        notification = get_object_or_404(
+            Notification,
+            pk=notification_id,
+            recipient=request.user,
+        )
+
+        mark_notification_as_read(notification)
+
+        return Response(
+            {
+                "message": "Notification marked as read.",
+                "notification": NotificationSerializer(notification).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request, notification_id):
+        notification = get_object_or_404(
+            Notification,
+            pk=notification_id,
+            recipient=request.user,
+        )
+
+        notification.delete()
+
+        return Response(
+            {"message": "Notification deleted successfully."},
+            status=status.HTTP_200_OK,
+        )

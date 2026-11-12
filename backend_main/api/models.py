@@ -3,6 +3,7 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.core.validators import MinValueValidator
 from django.conf import settings
+from django.conf import settings
 
 
 # ==========================================
@@ -754,5 +755,54 @@ class HackathonRegistration(models.Model):
     def __str__(self):
         participant = self.user.username if self.user else self.team.team_name
         return f"{participant} - {self.hackathon.title}"
+
+
+class Notification(models.Model):
+
+    NOTIFICATION_TYPES = [
+        ("project_application", "Project Application"),
+        ("application_update", "Application Update"),
+        ("team_request", "Team Request"),
+        ("team_update", "Team Update"),
+        ("event_update", "Event Update"),
+        ("hackathon_update", "Hackathon Update"),
+    ]
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="triggered_notifications",
+    )
+
+    notification_type = models.CharField(
+        max_length=30,
+        choices=NOTIFICATION_TYPES,
+    )
+
+    title = models.CharField(max_length=200)
+    message = models.TextField()
+    target_url = models.CharField(max_length=500, blank=True)
+
+    is_read = models.BooleanField(default=False)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["recipient", "is_read", "-created_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.title} - {self.recipient.username}"
 
 

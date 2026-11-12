@@ -3,7 +3,7 @@ from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from rest_framework import serializers
-from .models import ProjectRoleSkill
+
 
 from .models import (
     StudentProfile,
@@ -23,6 +23,7 @@ from .models import (
     HackathonTeamMember,
     HackathonRegistration,
     HackathonTeamJoinRequest,
+    Notification,
 )      
 
 User = get_user_model()
@@ -277,17 +278,6 @@ class ProjectRoleSkillSerializer(serializers.ModelSerializer):
                 )
 
         return value
-
-    class Meta:
-        model = ProjectRoleSkill
-        fields = [
-            "id",
-            "skill",
-            "skill_name",
-            "skill_category",
-            "required_level",
-        ]
-        read_only_fields = ["id", "skill_name", "skill_category"]
 
     class Meta:
         model = ProjectRoleSkill
@@ -682,5 +672,29 @@ class HackathonOrganizerRegistrationSerializer(serializers.ModelSerializer):
             "team_members",
             "status",
             "registered_at",
+        ]
+        read_only_fields = fields
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    actor_username = serializers.CharField(
+        source="actor.username",
+        read_only=True,
+        default=None,
+    )
+
+    class Meta:
+        model = Notification
+        fields = [
+            "id",
+            "actor",
+            "actor_username",
+            "notification_type",
+            "title",
+            "message",
+            "target_url",
+            "is_read",
+            "read_at",
+            "created_at",
         ]
         read_only_fields = fields

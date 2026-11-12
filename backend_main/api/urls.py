@@ -22,6 +22,9 @@ from .views import (
     OrganizerDocumentUploadView,
     AdminClubVerificationListView,
     AdminClubVerificationReviewView,
+    NotificationListView,
+    NotificationUnreadCountView,
+    NotificationDetailView,
 )
 
 
@@ -306,6 +309,24 @@ urlpatterns = [
         "auth/verify-email/",
         views.verify_email,
         name="verify_email",
+    ),
+
+
+        # Notifications
+    path(
+        "notifications/",
+        NotificationListView.as_view(),
+        name="notification_list",
+    ),
+    path(
+        "notifications/unread-count/",
+        NotificationUnreadCountView.as_view(),
+        name="notification_unread_count",
+    ),
+    path(
+        "notifications/<int:notification_id>/",
+        NotificationDetailView.as_view(),
+        name="notification_detail",
     ),
 
 ]
