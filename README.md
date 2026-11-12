@@ -296,6 +296,52 @@ The initial release is planned as a full-stack web application, followed by a Fl
 
 ---
 
+## Notifications System
+
+The backend notification system has been implemented using Django and Supabase PostgreSQL.
+
+### Features
+
+- Database-backed notifications for users.
+- Notification categories for project applications, application updates, team requests, team updates, event updates, and hackathon updates.
+- Retrieve all notifications for the authenticated user.
+- Retrieve unread notification count.
+- Mark individual notifications as read.
+- Delete individual notifications.
+- Prevent users from accessing other users' notifications.
+- Prevent users from receiving notifications triggered by their own actions.
+- Track notification creation and read timestamps.
+
+### Notification Retention Policy
+
+- Unread notifications are retained.
+- Read notifications are eligible for deletion after 3 days.
+- A Django management command is planned for scheduled cleanup.
+
+### API Endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/notifications/` | List notifications |
+| GET | `/api/notifications/unread-count/` | Get unread count |
+| PATCH | `/api/notifications/<id>/` | Mark as read |
+| DELETE | `/api/notifications/<id>/` | Delete notification |
+
+### Backend Progress
+
+- [x] Notification database model
+- [x] Notification service
+- [x] Notification serializer
+- [x] Notification API views
+- [x] Notification URL routing
+- [x] Database migration
+- [x] Django system check passed
+- [ ] Scheduled notification cleanup
+- [ ] Integrate notification triggers into application workflows
+- [ ] Notification API testing
+
+---
+
 # Author
 
 **Naveed Mohd**
