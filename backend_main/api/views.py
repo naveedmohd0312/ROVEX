@@ -6,6 +6,11 @@ from .models import Notification
 from .serializers import NotificationSerializer
 from .notification_service import mark_notification_as_read
 
+from .notification_service import (
+    create_notification,
+    mark_notification_as_read,
+)
+
 from .models import ProjectApplication, Skill, UserSkill
 from .project_serializers import (
     ProjectApplicationSerializer,
@@ -471,12 +476,22 @@ class ProjectUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         return Project.objects.filter(owner=self.request.user)
 
+
 class ProjectApplicationCreateView(generics.CreateAPIView):
     serializer_class = ProjectApplicationSerializer
     permission_classes = [IsAuthenticated]
 
     def perform_create(self, serializer):
-        serializer.save(applicant=self.request.user)
+        application = serializer.save(applicant=self.request.user)
+
+        create_notification(
+            recipient=application.project.owner,
+            actor=self.request.user,
+            notification_type="project_application",
+            title="New Project Application",
+            message="Someone has applied to your project. Check the application to review it.",
+            target_url="/my-workspace/",
+        )
 
 class ProjectOwnerApplicationsView(generics.ListAPIView):
     serializer_class = ProjectApplicationSerializer
@@ -499,6 +514,47 @@ class ProjectApplicationStatusView(generics.UpdateAPIView):
             project__owner=self.request.user
         )
 
+    def perform_update(self, serializer):
+        application = self.get_object()
+        previous_status = application.status
+
+        updated_application = serializer.save()
+        new_status = updated_application.status
+
+        if previous_status != new_status:
+            if new_status == "accepted":
+                create_notification(
+                    recipient=updated_application.applicant,
+                    actor=self.request.user,
+                    notification_type="application_update",
+                    title="Application Accepted!",
+                    message="Your project application has been accepted. You can now continue with the project team.",
+                    target_url="/my-workspace/",
+                )
+
+            elif new_status == "rejected":
+                create_notification(
+                    recipient=updated_application.applicant,
+                    actor=self.request.user,
+                    notification_type="application_update",
+                    title="Application Update",
+                    message="Your project application was not accepted this time.",
+                    target_url="/my-workspace/",
+                )
+
+class ProjectOwnerApplicationsView(generics.ListAPIView):
+    serializer_class = ProjectApplicationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ProjectApplication.objects.filter(
+            project__owner=self.request.user,
+            project_id=self.kwargs["pk"],
+        ).select_related(
+            "project", "applicant"
+        ).order_by("-created_at")
+
+
 class MyProjectApplicationsView(generics.ListAPIView):
     serializer_class = ProjectApplicationSerializer
     permission_classes = [IsAuthenticated]
@@ -509,6 +565,7 @@ class MyProjectApplicationsView(generics.ListAPIView):
         ).select_related(
             "project"
         ).order_by("-created_at")
+
 
 #team.
 
