@@ -342,6 +342,32 @@ The backend notification system has been implemented using Django and Supabase P
 
 ---
 
+## Backend Bug Audit – 14 November 2026
+
+Completed a review of the ROVEX backend and identified several issues requiring attention.
+
+### Issues Identified
+
+- Organizer verification ownership could be modified through API updates.
+- Team IDs were not exposed clearly for frontend team joining.
+- Duplicate hackathon participation and team registration scenarios needed stronger validation.
+- Event and hackathon date and team-size validations were incomplete.
+- Registration email validation needed improvement.
+- Public project detail access required a visibility review.
+- Accepted team applications could be incorrectly rejected.
+- Additional security, upload validation, API throttling, and configuration improvements were identified.
+
+### Next Steps
+
+- Fix critical API security and permission issues.
+- Improve team and hackathon registration validation.
+- Strengthen serializer and input validation.
+- Review configuration and upload security.
+- Add and run tests for affected features.
+
+**Status:** Audit completed. Bug fixes and testing are planned for the next development session.
+---
+
 # Author
 
 **Naveed Mohd**
