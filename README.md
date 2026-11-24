@@ -366,6 +366,15 @@ Completed a review of the ROVEX backend and identified several issues requiring 
 - Add and run tests for affected features.
 
 **Status:** Audit completed. Bug fixes and testing are planned for the next development session.
+### Deployment & Gunicorn Configuration
+
+In production environments:
+- When **Redis** is configured via `REDIS_URL`, throttle counters are shared across all Gunicorn worker processes.
+- Without Redis (using the default local-memory cache fallback), Gunicorn should run with a single worker process and multi-threading to ensure throttle counters are not split across separate worker memories:
+  ```bash
+  gunicorn config.wsgi:application -w 1 --threads 8
+  ```
+
 ---
 
 # Author

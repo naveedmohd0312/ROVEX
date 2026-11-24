@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from .tokens import email_verification_token
+from django.core.mail import EmailMultiAlternatives
 
 from .models import Notification
 from .serializers import NotificationSerializer
@@ -34,17 +35,20 @@ from .models import ProjectRoleSkill
 from .serializers import ProjectRoleSkillSerializer
 
 from django.db.models import Q
+import mimetypes
+import posixpath
+from pathlib import Path
+from django.http import Http404, HttpResponse, FileResponse, HttpResponseForbidden
 
-from rest_framework import generics, status
+from rest_framework import generics, serializers, status
 from rest_framework.authtoken.models import Token
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.throttling import ScopedRateThrottle, AnonRateThrottle
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from rest_framework.permissions import IsAuthenticated
-from rest_framework import status
 
 
 from .models import Project, Team, TeamMembership
@@ -93,6 +97,122 @@ from .models import (
 )
 User = get_user_model()
 
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+# ==========================================
+# THROTTLE CLASSES
+# ==========================================
+
+class StrictScopedRateThrottle(ScopedRateThrottle):
+    def allow_request(self, request, view):
+        scope = getattr(view, self.scope_attr, None) or getattr(self, "scope", None)
+        if not scope:
+            return True
+        self.scope = scope
+        self.rate = self.get_rate()
+        self.num_requests, self.duration = self.parse_rate(self.rate)
+        return super(ScopedRateThrottle, self).allow_request(request, view)
+
+
+class LoginRateThrottle(StrictScopedRateThrottle):
+    scope = "login"
+
+    def get_cache_key(self, request, view):
+        if request.user.is_authenticated:
+            ident = str(request.user.pk)
+        else:
+            ident = self.get_ident(request)
+
+        username = ""
+        try:
+            if hasattr(request, "data") and isinstance(request.data, dict):
+                username = str(request.data.get("username", "")).strip().lower()
+        except Exception:
+            username = ""
+
+        if username:
+            ident = f"{ident}_{username}"
+
+        return self.cache_format % {
+            "scope": self.scope,
+            "ident": ident,
+        }
+
+
+class RegisterRateThrottle(StrictScopedRateThrottle):
+    scope = "register"
+
+
+class PasswordResetRequestRateThrottle(StrictScopedRateThrottle):
+    scope = "password_reset_request"
+
+
+class PasswordResetConfirmRateThrottle(StrictScopedRateThrottle):
+    scope = "password_reset_confirm"
+
+
+class ResendVerificationRateThrottle(StrictScopedRateThrottle):
+    scope = "resend_verification"
+
+
+# ==========================================
+# DEV MEDIA SERVING (DEV ONLY, NEVER INLINE HTML)
+# ==========================================
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def protected_media_serve(request, path):
+    """
+    Serves media files in dev only with strict security:
+    - Never serves uploads inline as HTML
+    - Always sets Content-Disposition: attachment
+    - Enforces authentication & ownership for private organizer documents
+    """
+    if not settings.DEBUG:
+        raise Http404("Media serving is only enabled in development.")
+
+    clean_path = posixpath.normpath(path).lstrip("/")
+    media_root = Path(settings.MEDIA_ROOT).resolve()
+    full_path = (media_root / clean_path).resolve()
+
+    try:
+        full_path.relative_to(media_root)
+    except ValueError:
+        raise Http404("Invalid path.")
+
+    # Perform access-control BEFORE checking whether the file exists on disk.
+    # This prevents timing/existence oracles for private documents.
+    if "organizer_verification_documents" in clean_path:
+        if not request.user.is_authenticated:
+            return HttpResponseForbidden("Authentication required to access organizer documents.")
+        if not (request.user.is_staff or request.user.is_superuser):
+            # Use exact stored path match (not icontains) to prevent substring
+            # attacks where an attacker crafts a filename that is a substring
+            # of another user's stored path.
+            owns_doc = OrganizerDocument.objects.filter(
+                document=clean_path,
+                verification__organizer=request.user,
+            ).exists()
+            if not owns_doc:
+                return HttpResponseForbidden("You do not have permission to view this document.")
+
+    if not full_path.is_file():
+        raise Http404("File not found.")
+
+    content_type, _ = mimetypes.guess_type(str(full_path))
+    disallowed_types = ["text/html", "application/xhtml+xml", "image/svg+xml"]
+    if not content_type or content_type in disallowed_types:
+        content_type = "application/octet-stream"
+
+    response = FileResponse(open(full_path, "rb"), content_type=content_type)
+    response["Content-Disposition"] = f'attachment; filename="{full_path.name}"'
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'"
+    return response
+
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
@@ -103,49 +223,101 @@ def health_check(request):
         "app": "Rovex",
     })
 
+from django.utils.html import escape
 
+VERIFY_TEXT = """Welcome to ROVEX!
+
+Hi {username},
+
+Thank you for joining ROVEX.
+
+We're excited to have you with us. ROVEX is where students, developers and professionals connect, collaborate and turn ideas into meaningful projects.
+
+To activate your account, simply click the verification link below:
+{url}
+
+This link is unique to your account and is intended only for email verification.
+
+If you didn't create a ROVEX account, you can safely ignore this email.
+
+ROVEX Team
+Where Ambition Builds.
+Connect. Collaborate. Create.
+"""
+
+VERIFY_HTML = """<!doctype html>
+<html><body style="margin:0;padding:24px 12px;background:#111111;font-family:Arial,Helvetica,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#1a1a1a;border-radius:12px;">
+<tr><td style="padding:32px;color:#F5F5F5;font-size:15px;line-height:1.6;">
+<h1 style="margin:0 0 20px;font-size:24px;color:#ffffff;">Welcome to ROVEX!</h1>
+<p style="margin:0 0 14px;">Hi {username},</p>
+<p style="margin:0 0 14px;">Thank you for joining ROVEX.</p>
+<p style="margin:0 0 14px;">We're excited to have you with us. ROVEX is where students, developers and professionals connect, collaborate and turn ideas into meaningful projects.</p>
+<p style="margin:0 0 22px;">To activate your account, simply click the button below:</p>
+<p style="margin:0 0 22px;"><a href="{url}" style="display:inline-block;background:#FF7A18;color:#111111;font-weight:bold;text-decoration:none;padding:14px 28px;border-radius:8px;">Verify your ROVEX email address</a></p>
+<p style="margin:0 0 22px;font-size:13px;color:#A1A1AA;">This link is unique to your account and is intended only for email verification. If you didn't create a ROVEX account, you can safely ignore this email.</p>
+<p style="margin:0;font-weight:bold;color:#ffffff;">ROVEX Team</p>
+<p style="margin:4px 0 0;font-size:13px;color:#A1A1AA;">Where Ambition Builds.<br>Connect. Collaborate. Create.</p>
+</td></tr></table>
+</td></tr></table>
+</body></html>"""
+
+
+def send_verification_email(user, verification_url):
+    msg = EmailMultiAlternatives(
+        subject="Welcome to ROVEX! Verify your email",
+        body=VERIFY_TEXT.format(username=user.username, url=verification_url),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[user.email],
+    )
+    msg.attach_alternative(
+        VERIFY_HTML.replace("{username}", escape(user.username)).replace("{url}", escape(verification_url)),
+        "text/html",
+    )
+    msg.send(fail_silently=False)
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([RegisterRateThrottle])
 def register(request):
     serializer = RegistrationSerializer(data=request.data)
 
     if serializer.is_valid():
         user = serializer.save()
         uid = urlsafe_base64_encode(force_bytes(user.pk))
-
         token = email_verification_token.make_token(user)
 
-        verification_url = request.build_absolute_uri(
-            reverse("verify_email")
-        ) + f"?uid={uid}&token={token}"
+        frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+        verification_url = f"{frontend_url}/verify-email?uid={uid}&token={token}"
 
-        send_mail(
-            subject="Verify your ROVEX email",
-            message=(
-                f"Hi {user.username},\n\n"
-                "Welcome to ROVEX!\n"
-                "Please verify your email using this link:\n\n"
-                f"{verification_url}\n\n"
-                "If you did not create this account, ignore this email."
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[user.email],
-        )
+        email_sent = True
+        try:
+            send_verification_email(user, verification_url)
+        except Exception:
+            email_sent = False
+            logger.exception("ROVEX verification email failed")
+
+        user_data = {
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "account_type": user.account_type,
+        }
+
+        if not email_sent:
+            return Response({
+                "status": "partial_success",
+                "message": "Account created successfully, but verification email could not be sent. Please request a new verification link.",
+                "user": user_data,
+            }, status=status.HTTP_201_CREATED)
+
         return Response({
             "status": "success",
             "message": "Account created successfully.",
-            "user": {
-                "id": user.id,
-                "username": user.username,
-                "email": user.email,
-                "account_type": user.account_type,
-            },
+            "user": user_data,
         }, status=status.HTTP_201_CREATED)
 
-    return Response(
-        serializer.errors,
-        status=status.HTTP_400_BAD_REQUEST,
-    )
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def verify_email(request):
@@ -207,6 +379,7 @@ def check_username(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
 def login(request):
     serializer = LoginSerializer(data=request.data)
 
@@ -243,6 +416,7 @@ def logout(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([PasswordResetRequestRateThrottle])
 def password_reset_request(request):
     serializer = PasswordResetRequestSerializer(data=request.data)
 
@@ -263,21 +437,29 @@ def password_reset_request(request):
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = PasswordResetTokenGenerator().make_token(user)
 
-        send_mail(
-            subject="ROVEX Password Reset",
-            message=(
-                f"Hello {user.username},\n\n"
-                "Use the following details to reset your ROVEX password:\n"
-                f"UID: {uid}\n"
-                f"Reset token: {token}\n\n"
-                "Submit these details to the ROVEX password-reset "
-                "confirmation API.\n\n"
-                "If you did not request this, ignore this email."
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[user.email],
-            fail_silently=False,
-        )
+        frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+        reset_url = f"{frontend_url}/reset-password?uid={uid}&token={token}"
+
+        try:
+            send_mail(
+                subject="ROVEX Password Reset",
+                message=(
+                    f"Hello {user.username},\n\n"
+                    "Use the following link to reset your ROVEX password:\n"
+                    f"{reset_url}\n\n"
+                    "Alternatively, submit these details directly:\n"
+                    f"UID: {uid}\n"
+                    f"Reset token: {token}\n\n"
+                    "Submit these details to the ROVEX password-reset "
+                    "confirmation API.\n\n"
+                    "If you did not request this, ignore this email."
+                ),
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[user.email],
+                fail_silently=False,
+            )
+        except Exception:
+            pass
 
     return Response({
         "message": (
@@ -289,6 +471,7 @@ def password_reset_request(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([PasswordResetConfirmRateThrottle])
 def password_reset_confirm(request):
     serializer = PasswordResetConfirmSerializer(data=request.data)
 
@@ -329,6 +512,45 @@ def password_reset_confirm(request):
     }, status=status.HTTP_200_OK)
 
 
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([ResendVerificationRateThrottle])
+
+def resend_verification(request):
+    email = request.data.get("email", "").strip()
+
+    generic_response = {
+        "message": (
+            "If an unverified account exists with that email, "
+            "a verification link has been sent."
+        )
+    }
+
+    if not email:
+        return Response(
+            {"email": ["This field is required."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    users = User.objects.filter(
+        email__iexact=email,
+        is_active=True,
+        email_verified=False,
+    )
+
+    frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+
+    for user in users:
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = email_verification_token.make_token(user)
+        verification_url = f"{frontend_url}/verify-email?uid={uid}&token={token}"
+
+        try:
+            send_verification_email(user, verification_url)
+        except Exception:
+            logger.exception("ROVEX resend verification email failed")
+
+    return Response(generic_response, status=status.HTTP_200_OK)
 
 class MyProfileView(APIView):
     permission_classes = [IsAuthenticated]
@@ -366,6 +588,7 @@ class MyProfileView(APIView):
             "first_name": user.first_name,
             "last_name": user.last_name,
             "account_type": user.account_type,
+            "is_staff": user.is_staff,
             "profile": serializer_class(profile).data,
         }
 
@@ -382,6 +605,25 @@ class MyProfileView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Protected fields that ordinary users must never modify.
+        _PROTECTED_USER_FIELDS = {
+            "is_staff", "is_superuser", "is_active",
+            "groups", "user_permissions",
+        }
+
+        user_update_fields = []
+        if "first_name" in request.data:
+            user.first_name = request.data["first_name"]
+            user_update_fields.append("first_name")
+        if "last_name" in request.data:
+            user.last_name = request.data["last_name"]
+            user_update_fields.append("last_name")
+
+        # Silently ignore any attempt to set protected fields; never raise an
+        # error (to avoid leaking field names), just refuse to apply them.
+        if user_update_fields:
+            user.save(update_fields=user_update_fields)
+
         serializer = serializer_class(
             profile,
             data=request.data,
@@ -393,6 +635,13 @@ class MyProfileView(APIView):
 
             return Response({
                 "message": "Profile updated successfully.",
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "account_type": user.account_type,
+                "is_staff": user.is_staff,
                 "profile": serializer.data,
             })
 
@@ -773,7 +1022,7 @@ class UserSkillListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         return UserSkill.objects.filter(
             user=self.request.user
-        ).select_related("skill")
+        ).select_related("skill").order_by("pk")
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -902,6 +1151,11 @@ class OrganizerDocumentUploadView(generics.CreateAPIView):
                 "Documents can only be uploaded for pending verifications."
             )
 
+        if verification.documents.count() >= 5:
+            raise serializers.ValidationError(
+                {"verification": "A maximum of 5 documents is allowed per verification."}
+            )
+
         serializer.save(verification=verification)
 
 
@@ -1009,6 +1263,13 @@ class EventDetailView(generics.RetrieveAPIView):
 class EventCreateView(generics.CreateAPIView):
     serializer_class = EventSerializer
     permission_classes = [IsAuthenticated]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if request.user.account_type != "professional":
+            raise PermissionDenied(
+                "Only Professionals can create events."
+            )
 
     def perform_create(self, serializer):
         user = self.request.user
@@ -1657,6 +1918,30 @@ class HackathonTeamDetailView(APIView):
         return Response(serializer.data)
 
 
+class HackathonMyTeamView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        hackathon_id = (
+            kwargs.get("hackathon_id")
+            or kwargs.get("id")
+            or kwargs.get("pk")
+        )
+        team = HackathonTeam.objects.filter(
+            hackathon_id=hackathon_id,
+            members__user=request.user,
+        ).distinct().first()
+
+        if not team:
+            return Response(
+                {"detail": "You do not belong to a team for this hackathon."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        serializer = HackathonTeamSerializer(team)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
 # ==========================================
 # HACKATHON TEAM REGISTRATION
 # ==========================================
@@ -1905,7 +2190,7 @@ class NotificationListView(APIView):
     def get(self, request):
         notifications = Notification.objects.filter(
             recipient=request.user
-        ).order_by("-created_at")
+        ).order_by("-created_at")[:50]
 
         serializer = NotificationSerializer(
             notifications,

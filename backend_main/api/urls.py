@@ -215,6 +215,11 @@ urlpatterns = [
         views.HackathonTeamListCreateView.as_view(),
         name="hackathon-team-list-create",
     ),
+    path(
+        "hackathons/<int:hackathon_id>/my-team/",
+        views.HackathonMyTeamView.as_view(),
+        name="hackathon-my-team",
+    ),
 
     path(
         "hackathon-teams/<int:team_id>/",
@@ -309,6 +314,11 @@ urlpatterns = [
         "auth/verify-email/",
         views.verify_email,
         name="verify_email",
+    ),
+    path(
+        "auth/resend-verification/",
+        views.resend_verification,
+        name="resend_verification",
     ),
 
 

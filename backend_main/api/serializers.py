@@ -29,18 +29,74 @@ from .models import (
 User = get_user_model()
 
 
+class DateValidationMixin:
+    """
+    Validates date constraints:
+    - end_date cannot be before start_date
+    - registration_deadline cannot be after start_date
+    Handles both POST (create) and PATCH (partial update) requests.
+    """
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+
+        if "start_date" in attrs:
+            start_date = attrs["start_date"]
+        elif self.instance:
+            start_date = getattr(self.instance, "start_date", None)
+        else:
+            start_date = None
+
+        if "end_date" in attrs:
+            end_date = attrs["end_date"]
+        elif self.instance:
+            end_date = getattr(self.instance, "end_date", None)
+        else:
+            end_date = None
+
+        if "registration_deadline" in attrs:
+            registration_deadline = attrs["registration_deadline"]
+        elif self.instance:
+            registration_deadline = getattr(self.instance, "registration_deadline", None)
+        else:
+            registration_deadline = None
+
+        errors = {}
+        if start_date and end_date and end_date < start_date:
+            errors["end_date"] = ["End date cannot be before start date."]
+
+        if registration_deadline and start_date and registration_deadline > start_date:
+            errors["registration_deadline"] = ["Registration deadline cannot be after start date."]
+
+        if errors:
+            raise serializers.ValidationError(errors)
+
+        return attrs
+
+
 class RegistrationSerializer(serializers.ModelSerializer):
     password = serializers.CharField(
         write_only=True,
         validators=[validate_password],
     )
     password_confirm = serializers.CharField(write_only=True)
+    first_name = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    last_name = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+    )
 
     class Meta:
         model = User
         fields = [
             "username",
             "email",
+            "first_name",
+            "last_name",
             "password",
             "password_confirm",
             "account_type",
@@ -369,14 +425,77 @@ class OrganizerDocumentSerializer(serializers.ModelSerializer):
             "document",
             "uploaded_at",
         ]
-        read_only_fields = ["id", "verification", "uploaded_at"]
+        read_only_fields = ["id", "uploaded_at"]
+
+    def validate_document(self, value):
+        # 1. Max size: 5 MB
+        max_size = 5 * 1024 * 1024
+        if value.size > max_size:
+            raise serializers.ValidationError(
+                "File size exceeds the 5 MB maximum allowed limit."
+            )
+
+        # 2. Extension check: pdf, png, jpg, jpeg only
+        name = value.name.lower()
+        allowed_extensions = (".pdf", ".png", ".jpg", ".jpeg")
+        if not any(name.endswith(ext) for ext in allowed_extensions):
+            raise serializers.ValidationError(
+                "Only PDF, PNG, JPG, and JPEG files are allowed."
+            )
+
+        # 3. Content type check
+        allowed_content_types = [
+            "application/pdf",
+            "image/png",
+            "image/jpeg",
+            "image/pjpeg",
+        ]
+        content_type = getattr(value, "content_type", "")
+        if content_type and content_type.lower() not in allowed_content_types:
+            raise serializers.ValidationError(
+                f"Unsupported content type '{content_type}'."
+            )
+
+        # 4. Content / magic bytes inspection
+        header = value.read(1024)
+        value.seek(0)
+
+        lower_header = header.lower()
+        if (
+            b"<html" in lower_header
+            or b"<!doctype" in lower_header
+            or b"<script" in lower_header
+            or b"<svg" in lower_header
+        ):
+            raise serializers.ValidationError(
+                "File contains disallowed HTML or script content."
+            )
+
+        is_pdf = header.startswith(b"%PDF")
+        is_png = header.startswith(b"\x89PNG\r\n\x1a\n")
+        is_jpeg = header.startswith(b"\xff\xd8\xff")
+
+        if not (is_pdf or is_png or is_jpeg):
+            raise serializers.ValidationError(
+                "File content does not match an allowed format (PDF, PNG, JPG/JPEG)."
+            )
+
+        return value
+
+    def validate(self, attrs):
+        verification = attrs.get("verification")
+        if verification and verification.documents.count() >= 5:
+            raise serializers.ValidationError({
+                "verification": "A maximum of 5 documents is allowed per verification."
+            })
+        return attrs
 
 
 # ==========================================
 # EVENT SERIALIZER
 # ==========================================
 
-class EventSerializer(serializers.ModelSerializer):
+class EventSerializer(DateValidationMixin, serializers.ModelSerializer):
 
     club_name = serializers.CharField(
         source="organizer_verification.club_name",
@@ -415,6 +534,25 @@ class EventSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance is not None:
+            # Make organizer_verification read-only on update (PUT/PATCH)
+            self.fields["organizer_verification"].read_only = True
+
+    def validate_organizer_verification(self, value):
+        if self.instance is not None:
+            return self.instance.organizer_verification
+
+        request = self.context.get("request")
+        user = request.user if request else None
+        if user and not user.is_anonymous:
+            if value.organizer != user or value.status != "approved":
+                raise serializers.ValidationError(
+                    "Organizer verification must be owned by the user with status approved."
+                )
+        return value
+
 
 # ==========================================
 # EVENT REGISTRATION SERIALIZER
@@ -449,7 +587,7 @@ class EventRegistrationSerializer(serializers.ModelSerializer):
 # HACKATHON SERIALIZER
 # ==========================================
 
-class HackathonSerializer(serializers.ModelSerializer):
+class HackathonSerializer(DateValidationMixin, serializers.ModelSerializer):
 
     club_name = serializers.CharField(
         source="organizer_verification.club_name",
@@ -524,12 +662,22 @@ class HackathonTeamJoinRequestSerializer(serializers.ModelSerializer):
         source="applicant.username",
         read_only=True,
     )
+    team_id = serializers.IntegerField(
+        source="team.id",
+        read_only=True,
+    )
+    team_name = serializers.CharField(
+        source="team.team_name",
+        read_only=True,
+    )
 
     class Meta:
         model = HackathonTeamJoinRequest
         fields = [
             "id",
             "team",
+            "team_id",
+            "team_name",
             "applicant",
             "applicant_username",
             "message",
@@ -540,6 +688,8 @@ class HackathonTeamJoinRequestSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "team",
+            "team_id",
+            "team_name",
             "applicant",
             "applicant_username",
             "status",

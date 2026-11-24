@@ -1,0 +1,43 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/space-grotesk/500.css';
+@import '@fontsource/space-grotesk/700.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { background: #111111; }
+  body { @apply bg-bg text-ink font-sans antialiased; font-size: 15px; line-height: 1.55; }
+  h1, h2, h3, h4 { @apply font-display; letter-spacing: -0.015em; }
+  :focus-visible { outline: 2px solid #FF9A3D; outline-offset: 3px; }
+  ::selection { background: #FF7A18; color: #111; }
+  select option { background: #202020; color: #F5F5F5; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 h-[42px] px-[18px] rounded-xl border border-line bg-transparent text-ink font-semibold text-[14.5px] transition-colors cursor-pointer select-none whitespace-nowrap; }
+  .btn:hover:not(:disabled) { @apply bg-card2; }
+  .btn:disabled { @apply opacity-50 cursor-not-allowed; }
+  .btn-primary { @apply bg-accent border-accent text-[#111]; }
+  .btn-primary:hover:not(:disabled) { @apply bg-accent2 border-accent2; }
+  .btn-dark { @apply bg-[#111] border-[#111] text-ink; }
+  .btn-dark:hover:not(:disabled) { @apply bg-[#222]; }
+  .btn-outline-dark { @apply border-[#111] text-[#111]; }
+  .btn-outline-dark:hover:not(:disabled) { background: rgba(0,0,0,.1); }
+  .btn-danger { @apply border-[#5a2424] text-bad; }
+  .btn-danger:hover:not(:disabled) { background: #241010; }
+  .btn-sm { @apply h-[34px] px-[13px] text-[13px] rounded-[10px]; }
+  .card { @apply bg-card border border-line rounded-[20px] p-[22px]; }
+  .input { @apply w-full h-[44px] px-3.5 rounded-xl bg-bg2 border border-line text-ink placeholder:text-[#71717a] transition-colors; }
+  .input:hover { border-color: #4a4a4a; }
+  .input:focus { outline: none; border-color: #FF9A3D; box-shadow: 0 0 0 3px rgba(255,122,24,.2); }
+  textarea.input { @apply h-auto py-3 resize-y min-h-[96px]; }
+  .input[aria-invalid='true'] { border-color: #F87171; }
+  .chip { @apply inline-flex items-center gap-1.5 px-2.5 py-[3px] rounded-lg bg-card2 border border-line text-[12.5px] text-[#d4d4d8]; }
+  .link { @apply text-accent2 font-medium hover:underline underline-offset-2; }
+  .page-title { @apply font-display font-bold text-[28px] sm:text-[30px] leading-[1.1]; letter-spacing: -0.02em; }
+}

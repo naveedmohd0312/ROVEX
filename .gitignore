@@ -15,17 +15,28 @@ env/
 .env.*
 !.env.example
 
-# Django
+# Django & Database
+*.sqlite3
 db.sqlite3
 db.sqlite3-journal
 staticfiles/
 media/
+rovex_media/
+organizer_verification_documents/
 
 # IDE and operating system
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Frontend & Node
+node_modules/
+dist/
+.vite/
+
+# Archives & Temporary files
+*.zip
 
 # Logs
 *.log

@@ -1,7 +1,6 @@
 from rest_framework import serializers
-from .models import Project
-from .models import Project, ProjectApplication
 from .models import Project, ProjectApplication, TeamMembership
+from .serializers import DateValidationMixin
 
 
 
@@ -29,16 +28,26 @@ class TeamAvailabilityMixin:
 
         return "recruiting"
 
+    def get_team_id(self, obj):
+        if hasattr(obj, "team") and obj.team:
+            return obj.team.id
+        return None
+
 
 #main
 
-class ProjectSerializer(TeamAvailabilityMixin, serializers.ModelSerializer):
+class ProjectSerializer(DateValidationMixin, TeamAvailabilityMixin, serializers.ModelSerializer):
     owner = serializers.ReadOnlyField(source="owner.username")
+
+    start_date = serializers.DateTimeField(required=False, allow_null=True, write_only=True)
+    end_date = serializers.DateTimeField(required=False, allow_null=True, write_only=True)
+    registration_deadline = serializers.DateTimeField(required=False, allow_null=True, write_only=True)
 
     current_members = serializers.SerializerMethodField()
     team_capacity = serializers.SerializerMethodField()
     available_positions = serializers.SerializerMethodField()
     team_status = serializers.SerializerMethodField()
+    team_id = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
@@ -54,12 +63,16 @@ class ProjectSerializer(TeamAvailabilityMixin, serializers.ModelSerializer):
             "beginner_friendly",
             "learning_opportunities",
             "status",
+            "start_date",
+            "end_date",
+            "registration_deadline",
             "created_at",
             "updated_at",
             "current_members",
             "team_capacity",
             "available_positions",
             "team_status",
+            "team_id",
         ]
         read_only_fields = [
             "id",
@@ -67,6 +80,18 @@ class ProjectSerializer(TeamAvailabilityMixin, serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def create(self, validated_data):
+        validated_data.pop("start_date", None)
+        validated_data.pop("end_date", None)
+        validated_data.pop("registration_deadline", None)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        validated_data.pop("start_date", None)
+        validated_data.pop("end_date", None)
+        validated_data.pop("registration_deadline", None)
+        return super().update(instance, validated_data)
 
     def validate_tech_stack(self, value):
         if not isinstance(value, list):
