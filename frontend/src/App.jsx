@@ -1,37 +1,40 @@
+import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import AppLayout from './components/layout/AppLayout';
 import { HomeRedirect, PublicOnly, RequireAuth, RequireSetup, StaffOnly } from './components/layout/Guards';
+import { PageLoader } from './components/ui/Feedback';
 
-import Welcome from './pages/auth/Welcome';
-import AccountType from './pages/auth/AccountType';
-import Signup from './pages/auth/Signup';
-import Login from './pages/auth/Login';
-import ForgotPassword from './pages/auth/ForgotPassword';
-import ResetPassword from './pages/auth/ResetPassword';
-import VerifyEmail from './pages/auth/VerifyEmail';
-import ProfileSetup from './pages/auth/ProfileSetup';
+const Welcome = lazy(() => import('./pages/auth/Welcome'));
+const AccountType = lazy(() => import('./pages/auth/AccountType'));
+const Signup = lazy(() => import('./pages/auth/Signup'));
+const Login = lazy(() => import('./pages/auth/Login'));
+const ForgotPassword = lazy(() => import('./pages/auth/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'));
+const VerifyEmail = lazy(() => import('./pages/auth/VerifyEmail'));
+const ProfileSetup = lazy(() => import('./pages/auth/ProfileSetup'));
 
-import Dashboard from './pages/app/Dashboard';
-import Projects from './pages/app/Projects';
-import ProjectForm from './pages/app/ProjectForm';
-import ProjectDetail from './pages/app/ProjectDetail';
-import Listing from './pages/app/Listing';
-import EventDetail from './pages/app/EventDetail';
-import HackathonDetail from './pages/app/HackathonDetail';
-import ScheduleForm from './pages/app/ScheduleForm';
-import Workspace from './pages/app/Workspace';
-import Calendar from './pages/app/Calendar';
-import Notifications from './pages/app/Notifications';
-import Profile from './pages/app/Profile';
-import EditProfile from './pages/app/EditProfile';
-import Settings from './pages/app/Settings';
-import OrganizerHub from './pages/app/OrganizerHub';
-import AdminOrganizers from './pages/app/AdminOrganizers';
-import NotFound from './pages/NotFound';
+const Dashboard = lazy(() => import('./pages/app/Dashboard'));
+const Projects = lazy(() => import('./pages/app/Projects'));
+const ProjectForm = lazy(() => import('./pages/app/ProjectForm'));
+const ProjectDetail = lazy(() => import('./pages/app/ProjectDetail'));
+const Listing = lazy(() => import('./pages/app/Listing'));
+const EventDetail = lazy(() => import('./pages/app/EventDetail'));
+const HackathonDetail = lazy(() => import('./pages/app/HackathonDetail'));
+const ScheduleForm = lazy(() => import('./pages/app/ScheduleForm'));
+const Workspace = lazy(() => import('./pages/app/Workspace'));
+const Calendar = lazy(() => import('./pages/app/Calendar'));
+const Notifications = lazy(() => import('./pages/app/Notifications'));
+const Profile = lazy(() => import('./pages/app/Profile'));
+const EditProfile = lazy(() => import('./pages/app/EditProfile'));
+const Settings = lazy(() => import('./pages/app/Settings'));
+const OrganizerHub = lazy(() => import('./pages/app/OrganizerHub'));
+const AdminOrganizers = lazy(() => import('./pages/app/AdminOrganizers'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 export default function App() {
   return (
-    <Routes>
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
       {/* Splash/Welcome -> Account type -> Sign up or Log in */}
       <Route element={<PublicOnly />}>
         <Route path="/welcome" element={<Welcome />} />
@@ -75,5 +78,6 @@ export default function App() {
       <Route path="/" element={<HomeRedirect />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </Suspense>
   );
 }

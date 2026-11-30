@@ -25,14 +25,14 @@ export default function ProjectDetail() {
   const [busy, run] = useAction();
 
   const { data, loading, error, reload } = useFetch(async () => {
-    const project = await projectsApi.get(id);
-    const isOwner = project.owner === me.username;
-    const [roles, myApps, teams, applications] = await Promise.all([
+    const [project, roles, myApps, teams] = await Promise.all([
+      projectsApi.get(id),
       projectsApi.roles(id).catch(() => []),
       projectsApi.myApplications().catch(() => []),
       teamsApi.mine().catch(() => []),
-      isOwner ? projectsApi.applications(id).catch(() => []) : Promise.resolve([]),
     ]);
+    const isOwner = project.owner === me.username;
+    const applications = isOwner ? await projectsApi.applications(id).catch(() => []) : [];
     return { project, roles, myApp: myApps.find((a) => a.project === Number(id)), team: teams.find((t) => t.project === Number(id)), applications, isOwner };
   }, [id]);
 

@@ -26,8 +26,12 @@ export default function HackathonDetail() {
   const [del, setDel] = useState(false);
 
   const { data, loading, error, reload } = useFetch(async () => {
-    const hackathon = await hackathonsApi.get(id);
-    const [teams, regs, myReqs] = await Promise.all([hackathonsApi.teams(id), hackathonsApi.myRegistrations().catch(() => []), hackathonsApi.myJoinRequests().catch(() => [])]);
+    const [hackathon, teams, regs, myReqs] = await Promise.all([
+      hackathonsApi.get(id),
+      hackathonsApi.teams(id).catch(() => []),
+      hackathonsApi.myRegistrations().catch(() => []),
+      hackathonsApi.myJoinRequests().catch(() => []),
+    ]);
     const myTeam = teams.find((t) => t.members.some((m) => m.user === me.id));
     const isOrganizer = approvedClubs.some((c) => c.id === hackathon.organizer_verification);
     const [teamRequests, allRegs] = await Promise.all([

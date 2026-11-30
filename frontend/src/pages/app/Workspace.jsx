@@ -31,18 +31,18 @@ export default function Workspace() {
   const [busy, run] = useAction();
 
   const { data, loading, error, reload } = useFetch(async () => {
-    const [projects, myApps, teams, eventRegs, hackRegs, myReqs, hacks] = await Promise.all([
+    const [projects, myApps, teams, eventRegs, hackRegs, myReqs, hacks, eventsList] = await Promise.all([
       projectsApi.list(), projectsApi.myApplications(), teamsApi.mine(), eventsApi.myRegistrations(), hackathonsApi.myRegistrations(),
-      hackathonsApi.myJoinRequests(), hackathonsApi.list(),
+      hackathonsApi.myJoinRequests(), hackathonsApi.list(), eventsApi.list().catch(() => []),
     ]);
     const owned = projects.filter((p) => p.owner === me.username);
     const incoming = (await Promise.all(owned.map((p) => projectsApi.applications(p.id).catch(() => [])))).flat();
     // Hackathon teams I created, so I can review their join requests.
-    const live = hacks.filter((h) => h.status === 'upcoming' || h.status === 'ongoing').slice(0, 12);
+    const live = hacks.filter((h) => h.status === 'upcoming' || h.status === 'ongoing').slice(0, 6);
     const hackTeams = (await Promise.all(live.map((h) => hackathonsApi.teams(h.id).then((t) => t.map((x) => ({ ...x, hackathon_title: h.title }))).catch(() => [])))).flat();
     const myTeams = hackTeams.filter((t) => t.members.some((m) => m.user === me.id));
     const teamIncoming = (await Promise.all(myTeams.filter((t) => t.created_by === me.id).map((t) => hackathonsApi.teamJoinRequests(t.id).then((r) => r.map((x) => ({ ...x, team_name: t.team_name, hackathon: t.hackathon, hackathon_title: t.hackathon_title }))).catch(() => [])))).flat();
-    const eventTitles = Object.fromEntries((await eventsApi.list().catch(() => [])).map((e) => [e.id, e.title]));
+    const eventTitles = Object.fromEntries(eventsList.map((e) => [e.id, e.title]));
     const hackTitles = Object.fromEntries(hacks.map((h) => [h.id, h.title]));
     return { owned, joined: teams.filter((t) => !owned.some((p) => p.id === t.project) && t.members.some((m) => m.user === me.id)), myApps, incoming, hackTeams: myTeams, myReqs, teamIncoming, eventRegs, hackRegs, eventTitles, hackTitles, projectTeams: teams };
   }, []);

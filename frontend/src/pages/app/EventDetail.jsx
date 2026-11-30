@@ -22,8 +22,10 @@ export default function EventDetail() {
   const [del, setDel] = useState(false);
 
   const { data, loading, error, reload } = useFetch(async () => {
-    const event = await eventsApi.get(id);
-    const mine = await eventsApi.myRegistrations().catch(() => []);
+    const [event, mine] = await Promise.all([
+      eventsApi.get(id),
+      eventsApi.myRegistrations().catch(() => []),
+    ]);
     const isOrganizer = approvedClubs.some((c) => c.id === event.organizer_verification);
     const registrations = isOrganizer ? await eventsApi.registrations(id).catch(() => []) : [];
     return { event, reg: mine.find((r) => r.event === Number(id)), registrations, isOrganizer };
