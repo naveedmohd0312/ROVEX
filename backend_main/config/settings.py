@@ -29,6 +29,24 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+# Automatically allow Render host when deployed on Render
+if os.getenv("RENDER") == "true" or os.getenv("RENDER_EXTERNAL_HOSTNAME"):
+    for host in ["rovex-1f34.onrender.com", ".onrender.com"]:
+        if host not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(host)
+    _render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+    if _render_host and _render_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_render_host)
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CSRF_TRUSTED_ORIGINS",
+        "http://localhost:5173,https://rovex-1f34.onrender.com",
+    ).split(",")
+    if origin.strip()
+]
+
 # Applications
 INSTALLED_APPS = [
     "django.contrib.admin",

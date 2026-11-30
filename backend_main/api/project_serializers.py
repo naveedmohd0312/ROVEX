@@ -6,7 +6,9 @@ from .serializers import DateValidationMixin
 
 class TeamAvailabilityMixin:
     def get_current_members(self, obj):
-        if hasattr(obj, "team"):
+        if hasattr(obj, "team") and obj.team:
+            if hasattr(obj.team, "_prefetched_objects_cache") and "members" in obj.team._prefetched_objects_cache:
+                return len(obj.team.members.all())
             return obj.team.members.count()
         return 1
 

@@ -2,10 +2,10 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from .tokens import email_verification_token
 from django.core.mail import EmailMultiAlternatives
+from django.core.cache import cache
 
 from .models import Notification
 from .serializers import NotificationSerializer
-from .notification_service import mark_notification_as_read
 
 from .notification_service import (
     create_notification,
@@ -663,7 +663,9 @@ class ProjectListView(generics.ListAPIView):
 
     def get_queryset(self):
         projects = Project.objects.select_related(
-            "owner"
+            "owner", "team"
+        ).prefetch_related(
+            "team__members"
         ).order_by("-created_at")
 
         # Search by project name or description
@@ -714,7 +716,7 @@ class ProjectListView(generics.ListAPIView):
         return PublicProjectSerializer
 
 class ProjectDetailView(generics.RetrieveAPIView):
-    queryset = Project.objects.select_related("owner")
+    queryset = Project.objects.select_related("owner", "team").prefetch_related("team__members")
     serializer_class = ProjectSerializer
     permission_classes = [AllowAny]
 
@@ -812,7 +814,7 @@ class MyProjectApplicationsView(generics.ListAPIView):
         return ProjectApplication.objects.filter(
             applicant=self.request.user
         ).select_related(
-            "project"
+            "project", "applicant"
         ).order_by("-created_at")
 
 
@@ -1009,6 +1011,19 @@ class SkillListCreateView(generics.ListCreateAPIView):
         queryset = Skill.objects.all().order_by("name")
         serializer_class = SkillSerializer
 
+        def list(self, request, *args, **kwargs):
+            cached_data = cache.get("all_skills_list")
+            if cached_data is not None:
+                return Response(cached_data)
+            response = super().list(request, *args, **kwargs)
+            if response.status_code == 200:
+                cache.set("all_skills_list", response.data, 60)
+            return response
+
+        def perform_create(self, serializer):
+            super().perform_create(serializer)
+            cache.delete("all_skills_list")
+
         def get_permissions(self):
             if self.request.method == "POST":
                 return [IsAuthenticated(), IsAdminUser()]
@@ -1045,7 +1060,7 @@ class ProjectRoleListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         return ProjectRole.objects.filter(
             project_id=self.kwargs["project_id"]
-        ).prefetch_related("required_skills__skill")
+        ).prefetch_related("required_skills__skill").order_by("id")
 
     def perform_create(self, serializer):
         project = get_object_or_404(
@@ -1371,7 +1386,7 @@ class MyEventRegistrationsView(generics.ListAPIView):
     def get_queryset(self):
         return EventRegistration.objects.filter(
             user=self.request.user
-        ).select_related("event").order_by("-registered_at")
+        ).select_related("event", "user").order_by("-registered_at")
 
 
 class EventRegistrationsView(generics.ListAPIView):
@@ -1864,7 +1879,7 @@ class MyHackathonRegistrationsView(APIView):
                 | Q(team__created_by_id=user_id)
                 | Q(team__members__user_id=user_id)
             )
-            .select_related("hackathon", "team")
+            .select_related("hackathon", "team", "user")
             .distinct()
             .order_by("-registered_at")
         )
