@@ -284,6 +284,19 @@ def register(request):
 
     if serializer.is_valid():
         user = serializer.save()
+        if not getattr(settings, "EMAIL_VERIFICATION_REQUIRED", True):
+            user.email_verified = True
+            user.save(update_fields=["email_verified"])
+            return Response({
+                "status": "success",
+                "message": "Account created successfully.",
+                "user": {
+                    "id": user.id,
+                    "username": user.username,
+                    "email": user.email,
+                    "account_type": user.account_type,
+                },
+            }, status=status.HTTP_201_CREATED)
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = email_verification_token.make_token(user)
 

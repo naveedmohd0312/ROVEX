@@ -83,6 +83,8 @@ CORS_ALLOWED_ORIGINS = [
 ]
 
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+EMAIL_VERIFICATION_REQUIRED = os.getenv("EMAIL_VERIFICATION_REQUIRED", "True").lower() == "true"
+
 
 ROOT_URLCONF = "config.urls"
 
